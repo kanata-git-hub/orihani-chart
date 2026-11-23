@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { generateFollowUpResponse, ASTRA_MODEL } from '../followUpEngine.ts';
 import { prescriptionSynthesisSchema } from '../prescriptionSynthesisSchema.ts';
 
-const prompt = '### �ռ� �׽�Ʈ\n���� �Է°� �м� ���ù��� �״�� �����մϴ�.';
+const prompt = '### 합성 테스트\n기존 입력과 분석 지시문을 그대로 전달합니다.';
 const env = { OPENAI_API_KEY: 'synthetic-openai-key', GEMINI_API_KEY: 'synthetic-gemini-key' };
 const completed = (extra: object = {}) => ({ status: 'completed', model: ASTRA_MODEL,
   output: [{ type: 'reasoning', summary: [{ text: 'not for display' }] },
-    { type: 'message', content: [{ type: 'output_text', text: 'ù �м�' }, { type: 'output_text', text: '�� ��° ��' }] }], ...extra });
+    { type: 'message', content: [{ type: 'output_text', text: '첫 분석' }, { type: 'output_text', text: '두 번째 절' }] }], ...extra });
 const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
 test('Astra uses the fixed model and original prompt through the server-only Responses API', async () => {
@@ -26,13 +26,13 @@ test('Astra uses the fixed model and original prompt through the server-only Res
     },
   });
   assert.equal(calls, 1);
-  assert.deepEqual(result, { text: 'ù �м�\n�� ��° ��', engine: 'gpt-astra', model: ASTRA_MODEL });
+  assert.deepEqual(result, { text: '첫 분석\n두 번째 절', engine: 'gpt-astra', model: ASTRA_MODEL });
 });
 
 test('legacy requests default to Gemini and retain its model and prompt', async () => {
   const calls: string[] = [];
   const result = await generateFollowUpResponse(prompt, undefined, { env, geminiGenerate: async (model, input, key) => {
-    calls.push(model); assert.equal(input, prompt); assert.equal(key, env.GEMINI_API_KEY); return '���� �м�';
+    calls.push(model); assert.equal(input, prompt); assert.equal(key, env.GEMINI_API_KEY); return '기존 분석';
   }});
   assert.deepEqual(calls, ['gemini-3.1-pro-preview']);
   assert.equal(result.engine, 'gemini');
@@ -79,7 +79,7 @@ test('Gemini retains rate-limit retry and fallback within Gemini', async () => {
   const result = await generateFollowUpResponse(prompt, 'gemini', { env, wait: async ms => { waits.push(ms); }, geminiGenerate: async model => {
     calls.push(model);
     if (model.includes('pro')) throw Object.assign(Error('quota'), { status: 429 });
-    return '��ü Gemini �м�';
+    return '대체 Gemini 분석';
   }});
   assert.deepEqual(calls, ['gemini-3.1-pro-preview', 'gemini-3.1-pro-preview', 'gemini-3.6-flash']);
   assert.deepEqual(waits, [2000]);

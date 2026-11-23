@@ -25,7 +25,7 @@ app.use('/api', requireUser, express.json({ limit: '50mb' }), express.urlencoded
 const bodyError: express.ErrorRequestHandler = (error, _req, res, next) => {
   if (!error?.type) return next(error);
   const status = error.status === 413 ? 413 : error.status === 415 ? 415 : 400;
-  res.status(status).json({ error: '��û �������� ũ��� ������ Ȯ�����ּ���.' });
+  res.status(status).json({ error: '요청 데이터의 크기와 형식을 확인해주세요.' });
 };
 app.use('/api', bodyError);
 
@@ -91,19 +91,19 @@ app.post("/api/generate-chart", async (req, res) => {
                     items: {
                       type: Type.OBJECT,
                       properties: {
-                        �չ�_ó��: {
+                        합방_처방: {
                           type: Type.ARRAY,
                           items: { type: Type.STRING }
                         },
-                        ����_���: {
+                        가감_목록: {
                           type: Type.ARRAY,
                           items: {
                             type: Type.OBJECT,
                             properties: {
-                              �����: { type: Type.STRING },
-                              ����: { type: Type.STRING },
-                              �뷮_g: { type: Type.NUMBER },
-                              ����_����: { type: Type.NUMBER }
+                              약재명: { type: Type.STRING },
+                              동작: { type: Type.STRING },
+                              용량_g: { type: Type.NUMBER },
+                              남길_비율: { type: Type.NUMBER }
                             }
                           }
                         }
@@ -149,7 +149,7 @@ app.post("/api/generate-chart", async (req, res) => {
   } catch (error: any) {
     console.error('Chart generation failed.');
     const quota = error?.status === 429;
-    res.status(quota ? 429 : 502).json({ error: quota ? 'QUOTA_EXCEEDED' : '��Ʈ�� �������� ���߽��ϴ�. ��� �� �ٽ� �õ����ּ���.' });
+    res.status(quota ? 429 : 502).json({ error: quota ? 'QUOTA_EXCEEDED' : '차트를 생성하지 못했습니다. 잠시 후 다시 시도해주세요.' });
   }
 });
 
@@ -161,13 +161,13 @@ app.post("/api/generate-followup", async (req, res) => {
     const generated = await generateFollowUpResponse(req.body?.prompt, req.body?.engine, { signal: controller.signal });
     let text = generated.text;
 
-        // JSON �Ľ� �� ���� ��ũ��Ʈ ���� ���� ����
+        // JSON 파싱 및 구글 스크립트 웹훅 연동 로직
         let rawJson = null;
         
         const codeBlockMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
         if (codeBlockMatch) {
           rawJson = codeBlockMatch[1];
-          // ���� �ؽ�Ʈ���� JSON �κ��� �Ϻ��� ����
+          // 원본 텍스트에서 JSON 부분을 완벽히 제거
           text = text.replace(codeBlockMatch[0], '').trim();
         } else {
           // Robust balanced JSON extractor for fallback
@@ -238,18 +238,18 @@ app.post("/api/generate-followup", async (req, res) => {
                  webhookData.forEach((data, index) => {
                     if (data.final_recipe && Object.keys(data.final_recipe).length > 0) {
                         hasAnyHerbs = true;
-                        // ó����� �ִ� ��� �ش� ó����� ���
-                        const recipeNames = parsedData[index] && parsedData[index]["�չ�_ó��"] 
-                                            ? parsedData[index]["�չ�_ó��"].join(" + ") 
-                                            : `��õ ó�� ${index + 1}`;
+                        // 처방명이 있는 경우 해당 처방명을 출력
+                        const recipeNames = parsedData[index] && parsedData[index]["합방_처방"] 
+                                            ? parsedData[index]["합방_처방"].join(" + ") 
+                                            : `추천 처방 ${index + 1}`;
                                             
-                        let markdownList = `\n\n### ?? [${recipeNames}] ���� �뷮\n\n`;
+                        let markdownList = `\n\n### 🌿 [${recipeNames}] 약재 용량\n\n`;
                         
                         const daysList = [1, 7, 15, 30];
                         
                         for (const days of daysList) {
                           markdownList += `<details className="mb-2 bg-gray-50 p-2 rounded-md border border-gray-200 cursor-pointer">\n`;
-                          markdownList += `<summary className="font-bold text-primary select-none">${days}�� ���� ���� �ѷ�</summary>\n\n`;
+                          markdownList += `<summary className="font-bold text-primary select-none">${days}일 기준 약재 총량</summary>\n\n`;
                           markdownList += `<div className="mt-2 pl-4 grid grid-cols-2 sm:grid-cols-3 gap-2">\n`;
                           for (const [herb, amount] of Object.entries(data.final_recipe)) {
                             const formatAmt = (amt: number, multiplier: number) => {
@@ -277,16 +277,16 @@ app.post("/api/generate-followup", async (req, res) => {
                     }
                  });
                  if (!hasAnyHerbs) {
-                   text += `\n\n> ?? **�ȳ�:** ���� ��Ʈ���� ��û�� ó���(��: ${parsedData[0] && parsedData[0]["�չ�_ó��"] ? parsedData[0]["�չ�_ó��"].join(", ") : "ó��"})�� ã�� ���� ���� ����� ������ �� �����ϴ�. ��Ʈ�� 'ó���' ���� �ش� ó���� ���� ���� ��Ȯ�� �ԷµǾ� �ִ��� Ȯ�����ּ���.`;
+                   text += `\n\n> ⚠️ **안내:** 구글 시트에서 요청한 처방명(예: ${parsedData[0] && parsedData[0]["합방_처방"] ? parsedData[0]["합방_처방"].join(", ") : "처방"})을 찾지 못해 약재 목록을 구성할 수 없습니다. 시트의 '처방명' 열에 해당 처방이 띄어쓰기 없이 정확히 입력되어 있는지 확인해주세요.`;
                  }
               } else if (webhookData.final_recipe && Object.keys(webhookData.final_recipe).length > 0) {
-                let markdownList = '\n\n### ?? ��õ ó�� ���� �뷮\n\n';
+                let markdownList = '\n\n### 🌿 추천 처방 약재 용량\n\n';
                 
                 const daysList = [1, 7, 15, 30];
                 
                 for (const days of daysList) {
                   markdownList += `<details className="mb-2 bg-gray-50 p-2 rounded-md border border-gray-200 cursor-pointer">\n`;
-                  markdownList += `<summary className="font-bold text-primary select-none">${days}�� ���� ���� �ѷ�</summary>\n\n`;
+                  markdownList += `<summary className="font-bold text-primary select-none">${days}일 기준 약재 총량</summary>\n\n`;
                   markdownList += `<div className="mt-2 pl-4 grid grid-cols-2 sm:grid-cols-3 gap-2">\n`;
                   for (const [herb, amount] of Object.entries(webhookData.final_recipe)) {
                     const formatAmt = (amt: number, multiplier: number) => {
@@ -312,17 +312,17 @@ app.post("/api/generate-followup", async (req, res) => {
                 
                 text += markdownList;
               } else if (webhookData.error) {
-                text += '\n\n> ?? ���� �뷮 ��� ����� Ȯ���� �� �����ϴ�.';
+                text += '\n\n> ⚠️ 약재 용량 계산 결과를 확인할 수 없습니다.';
               } else {
-                text += `\n\n> ?? **�ȳ�:** ���� ��Ʈ���� �ش� ó���� ã�� �� �����ϴ�.`;
+                text += `\n\n> ⚠️ **안내:** 구글 시트에서 해당 처방을 찾을 수 없습니다.`;
               }
             } else {
               console.warn("Webhook returned error status:", webhookRes.status);
-              text += `\n\n> ?? ���� �뷮 ��� ������ ����� �� ���ų� ������ �ùٸ��� �ʽ��ϴ�. (���� �ڵ�: ${webhookRes.status})`;
+              text += `\n\n> ⚠️ 약재 용량 계산 서버와 통신할 수 없거나 형식이 올바르지 않습니다. (상태 코드: ${webhookRes.status})`;
             }
           } catch (e) {
             console.warn("Recipe calculation failed.");
-            text += `\n\n> ?? ���� ���� ����: ���� �뷮�� �Ľ��� �� �����ϴ�.`;
+            text += `\n\n> ⚠️ 내부 서버 오류: 약재 용량을 파싱할 수 없습니다.`;
           }
         }
 
@@ -345,12 +345,12 @@ app.post("/api/proxy-webhook", async (req, res) => {
       body: JSON.stringify(req.body)
     });
     const responseText = await webhookRes.text();
-    if (!webhookRes.ok) return res.status(502).json({ error: '���� �뷮 ��� ������ �������� ���߽��ϴ�.' });
+    if (!webhookRes.ok) return res.status(502).json({ error: '약재 용량 계산 서버에 연결하지 못했습니다.' });
     const result = JSON.parse(responseText);
     res.status(webhookRes.status).json(result);
   } catch (error: any) {
     console.warn('Recipe webhook request failed.');
-    res.status(502).json({ error: '���� �뷮 ��� ����� Ȯ���� �� �����ϴ�.' });
+    res.status(502).json({ error: '약재 용량 계산 결과를 확인할 수 없습니다.' });
   }
 });
 
@@ -369,8 +369,8 @@ app.post("/api/fetch-google-sheet", async (req, res) => {
     const sheets = google.sheets({ version: 'v4', auth });
     
     const spreadsheetId = '1Nz9rBTwGYog-HEPPUyX5YsNnKvWBW5B9E7LADKMVZ48';
-    // V (ȿ��) and W (ȿ��(�ڼ���)) are required for follow-up feedback.
-    const range = '�Ѿ�ȯ��!A1:W';
+    // V (효과) and W (효과(자세히)) are required for follow-up feedback.
+    const range = '한약환자!A1:W';
 
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId,
@@ -385,9 +385,9 @@ app.post("/api/fetch-google-sheet", async (req, res) => {
     const headers = rows[0];
     const dataRows = rows.slice(1);
 
-    const nameIndex = headers.indexOf('����');
-    const genderIndex = headers.indexOf('����');
-    const symptomsIndex = headers.indexOf('����');
+    const nameIndex = headers.indexOf('성함');
+    const genderIndex = headers.indexOf('성별');
+    const symptomsIndex = headers.indexOf('증상');
 
     const matches = dataRows.filter((row: any[]) => {
       const rowName = row[nameIndex] || '';
@@ -413,7 +413,7 @@ app.post("/api/fetch-google-sheet", async (req, res) => {
   } catch (error: any) {
     console.warn('Google Sheets request failed.');
     const status = error?.response?.status;
-    res.status(status === 401 || status === 403 ? status : 502).json({ error: '���� ��Ʈ�� �ҷ����� ���߽��ϴ�. ���� ���� �� ������ Ȯ�����ּ���.' });
+    res.status(status === 401 || status === 403 ? status : 502).json({ error: '구글 시트를 불러오지 못했습니다. 계정 연결 및 권한을 확인해주세요.' });
   }
 });
 
@@ -424,26 +424,26 @@ async function readPrescriptionSheet(accessToken: string, range: string): Promis
     headers: { Authorization: `Bearer ${accessToken}` },
     signal: AbortSignal.timeout(20000),
   });
-  if (response.status === 401) throw new RecipeError('Google ������ ����Ǿ����ϴ�. Google ������ �ٽ� �������ּ���.', 401);
-  if (response.status === 403) throw new RecipeError('������ Google ������ �Ѿ�ȯ�ڰ��� ��Ʈ�� ���� ������ �����ϴ�.', 403);
-  if (!response.ok) throw new RecipeError('���� ��Ʈ�� �ҷ����� ���߽��ϴ�. ��� �� �ٽ� �õ����ּ���.', 502);
+  if (response.status === 401) throw new RecipeError('Google 연동이 만료되었습니다. Google 계정을 다시 연결해주세요.', 401);
+  if (response.status === 403) throw new RecipeError('연결한 Google 계정에 한약환자관리 시트를 읽을 권한이 없습니다.', 403);
+  if (!response.ok) throw new RecipeError('구글 시트를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.', 502);
   const data = await response.json();
-  if (!Array.isArray(data.values)) throw new RecipeError('���� ��Ʈ�� ���� �� �ִ� �����Ͱ� �����ϴ�.');
+  if (!Array.isArray(data.values)) throw new RecipeError('구글 시트에 읽을 수 있는 데이터가 없습니다.');
   return data.values;
 }
 
 function recipeToken(body: any): string {
   if (typeof body?.accessToken !== 'string' || !body.accessToken.trim()) {
-    throw new RecipeError('Google ������ �������ּ���.', 401);
+    throw new RecipeError('Google 계정을 연결해주세요.', 401);
   }
-  if (body.accessToken.length > 10000 || /[\r\n]/.test(body.accessToken)) throw new RecipeError('Google ���� ������ Ȯ�����ּ���.', 401);
+  if (body.accessToken.length > 10000 || /[\r\n]/.test(body.accessToken)) throw new RecipeError('Google 연동 정보를 확인해주세요.', 401);
   return body.accessToken;
 }
 
 function recipeErrorResponse(error: unknown, res: express.Response) {
   if (error instanceof RecipeError) return res.status(error.status).json({ error: error.message });
   // Do not log upstream request objects: they contain the Google access token.
-  return res.status(502).json({ error: 'ó�� ������ �ҷ����� ���߽��ϴ�. ��� �� �ٽ� �õ����ּ���.' });
+  return res.status(502).json({ error: '처방 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.' });
 }
 
 app.post('/api/prescription-search', async (req,res) => {
@@ -454,18 +454,18 @@ app.post('/api/prescription-search', async (req,res) => {
     // Already-open app tabs may still send the retired model ID.
     const model = req.body.model === 'gemini-4-argon' ? 'gemini-4-neon' : req.body.model;
     if (typeof query !== 'string' || query.length > 60 || !['gpt-6.2-astra','gemini-4-neon'].includes(model)) {
-      throw new RecipeError('������� �Ǵ� ���� Ȯ�����ּ���.',400);
+      throw new RecipeError('증상명과 판단 모델을 확인해주세요.',400);
     }
     const [patients, catalog, books] = await Promise.all([
-      readPrescriptionSheet(token, "'�Ѿ�ȯ��'!A1:W"), readPrescriptionSheet(token, "'����'!A1:D"), readPrivateBooks(token),
+      readPrescriptionSheet(token, "'한약환자'!A1:W"), readPrescriptionSheet(token, "'약재'!A1:D"), readPrivateBooks(token),
     ]);
     const clinic = clinicalEvidence(patients,catalog,query);
     const recommendation = await recommendPrescriptions(clinic, query, model, undefined, books);
     // Already-open tabs render a plain text result and expect an array of legacy rankings.
     if (!req.body.view) {
       const lines = recommendation.recommendations.map(item =>
-        [item.base + ' �� ' + item.reason, ...item.additions.map(add => '+ ' + add.formulas.join(' + ') + ' �� ' + add.when + ' �� ' + add.why)].join('\n'));
-      const text = [...lines, lines.length ? '�ٰŸ� ���ĺ����� ȭ���� ���ΰ�ħ���ּ���.' : recommendation.text].join('\n');
+        [item.base + ' · ' + item.reason, ...item.additions.map(add => '+ ' + add.formulas.join(' + ') + ' · ' + add.when + ' · ' + add.why)].join('\n'));
+      const text = [...lines, lines.length ? '근거를 펼쳐보려면 화면을 새로고침해주세요.' : recommendation.text].join('\n');
       return res.json({ clinic, rankings: [], insights: [], text });
     }
     return res.json({ clinic, ...recommendation });
@@ -478,9 +478,9 @@ app.post('/api/prescription-patients', async (req, res) => {
     const token = recipeToken(req.body);
     const { name, gender = '', symptoms = '' } = req.body;
     if (typeof name !== 'string' || !name.trim() || name.length > 100 || typeof gender !== 'string' || gender.length > 20 || typeof symptoms !== 'string' || symptoms.length > 500) {
-      throw new RecipeError('ȯ�� �̸��� �˻� ������ Ȯ�����ּ���.', 400);
+      throw new RecipeError('환자 이름과 검색 조건을 확인해주세요.', 400);
     }
-    const rows = await readPrescriptionSheet(token, "'�Ѿ�ȯ��'!A1:V");
+    const rows = await readPrescriptionSheet(token, "'한약환자'!A1:V");
     const patients = searchPrescriptionPatients(rows, { name, gender, symptoms });
     return res.json({ patients, fetchedAt: new Date().toISOString() });
   } catch (error) {
@@ -494,11 +494,11 @@ app.post('/api/prescription-recipe', async (req, res) => {
     const token = recipeToken(req.body);
     const { patientId } = req.body;
     if (typeof patientId !== 'string' || patientId.length > 120 || !/^(?:chart:.+|row:[1-9]\d*:[a-f0-9]{16})$/.test(patientId)) {
-      throw new RecipeError('�˻� ������� ȯ�ڸ� �������ּ���.', 400);
+      throw new RecipeError('검색 결과에서 환자를 선택해주세요.', 400);
     }
     const [patients, herbs] = await Promise.all([
-      readPrescriptionSheet(token, "'�Ѿ�ȯ��'!A1:V"),
-      readPrescriptionSheet(token, "'����'!A1:D"),
+      readPrescriptionSheet(token, "'한약환자'!A1:V"),
+      readPrescriptionSheet(token, "'약재'!A1:D"),
     ]);
     const recipe = createPrescriptionRecipe(patients, herbs, patientId);
     return res.json({ ...recipe, fetchedAt: new Date().toISOString() });
