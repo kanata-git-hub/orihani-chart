@@ -10,7 +10,7 @@ import type { PrivateBookSource } from './privateBookCorpus.ts';
 type Clinic = ReturnType<typeof clinicalEvidence>;
 type Component = ReturnType<typeof componentEvidence>[number];
 type Counts = Component['included'];
-type SearchModel = 'gpt-6.2-astra' | 'gemini-4-neon';
+type SearchModel = 'gpt-6-astra' | 'gemini-4-argon';
 type MatchedComparison = { baseGroupId: number, addedGroupId: number };
 type Addition = {
   formulas: string[], when: string, why: string, kind: 'observed' | 'within-larger' | 'hypothesis',
@@ -187,7 +187,7 @@ async function recommendFromClinic(clinic: Clinic, model: SearchModel,
     'ID는 제공된 자료에서 고른다. baseId와 componentIds는 단일 처방 ID, groupIds는 실제 조합 기록 ID다. 각 기본 처방은 그 처방이 포함된 근거(긍정 사례 하나 이상)를 인용한다. 각 추가안은 1~2가지 처방이며 최대 2개 대안이다. 제안한 정확한 조합이 있으면 그 긍정 사례를, 더 큰 합방 안에서만 함께 쓰였다면 그 사실을 적고 해당 긍정 사례를 인용한다. 함께 쓴 적이 없는 제안은 기본 처방과 추가 성분 각각의 긍정 사례를 인용한다. 각 문구는 쉬운 한국어 한두 문장, 150자 이내다. 계산표나 마크다운 없이 JSON만 출력한다.',
   ].join('\n\n');
   try {
-    const response = await generate(prompt, model === 'gpt-6.2-astra' ? 'gpt-astra' : 'gemini', {
+    const response = await generate(prompt, model === 'gpt-6-astra' ? 'gpt-astra' : 'gemini', {
       exactSearchModel: model, responseSchema: prescriptionSynthesisSchema,
     });
     const {recommendations,shortlistNote} = readRecommendations(response.text, clinic, components);

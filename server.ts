@@ -451,9 +451,10 @@ app.post('/api/prescription-search', async (req,res) => {
   try {
     const token = recipeToken(req.body);
     const { query } = req.body;
-    // Already-open app tabs may still send the retired model ID.
-    const model = req.body.model === 'gemini-4-argon' ? 'gemini-4-neon' : req.body.model;
-    if (typeof query !== 'string' || query.length > 60 || !['gpt-6.2-astra','gemini-4-neon'].includes(model)) {
+    // Already-open app tabs may still send the previous model IDs.
+    const model = req.body.model === 'gemini-4-neon' ? 'gemini-4-argon'
+      : req.body.model === 'gpt-6.2-astra' ? 'gpt-6-astra' : req.body.model;
+    if (typeof query !== 'string' || query.length > 60 || !['gpt-6-astra','gemini-4-argon'].includes(model)) {
       throw new RecipeError('증상명과 판단 모델을 확인해주세요.',400);
     }
     const [patients, catalog, books] = await Promise.all([

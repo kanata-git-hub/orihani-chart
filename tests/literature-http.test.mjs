@@ -84,10 +84,13 @@ test('authenticated search returns independent, source-linked rankings with the 
       return Response.json({values: catalog});
     }
     const openai = url.includes('api.openai.com');
-    assert.ok(openai || url.includes('gemini-4-neon'));
+    assert.ok(openai || url.includes('gemini-4-argon'));
     const body = JSON.parse(init.body ?? await resource.text());
-    const model = openai ? body.model : 'gemini-4-neon';
-    if (openai) assert.equal(body.store, false);
+    const model = openai ? body.model : 'gemini-4-argon';
+    if (openai) {
+      assert.equal(body.store, false);
+      assert.equal(body.model, 'gpt-6-astra');
+    }
     else assert.deepEqual(body.generationConfig.thinkingConfig, {thinkingLevel: 'MEDIUM'});
     const prompt = openai ? body.input : body.contents[0].parts[0].text;
     assert.doesNotMatch(prompt, /가상환자|synthetic-sheet-token|test@example|외부비공개/);
@@ -122,15 +125,16 @@ test('authenticated search returns independent, source-linked rankings with the 
     method: 'POST', headers: {'Content-Type': 'application/json', ...(auth && {Authorization: 'Bearer synthetic-app-token-long-enough'})},
     body: JSON.stringify({model, query, accessToken: 'synthetic-sheet-token', view}),
   });
-  assert.equal((await search('gpt-6.2-astra', '소화불량', false)).status, 401);
+  assert.equal((await search('gpt-6-astra', '소화불량', false)).status, 401);
   assert.equal((await search('unknown-model', '소화불량')).status, 400);
-  for (const model of ['gpt-6.2-astra', 'gemini-4-neon', 'gemini-4-argon']) {
+  for (const model of ['gpt-6-astra', 'gemini-4-argon', 'gpt-6.2-astra', 'gemini-4-neon']) {
     calls.length = 0;
     const response = await search(model, '소화불량');
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const result = await response.json();
-    const expectedModel = model === 'gemini-4-argon' ? 'gemini-4-neon' : model;
+    const expectedModel = model === 'gemini-4-neon' ? 'gemini-4-argon'
+      : model === 'gpt-6.2-astra' ? 'gpt-6-astra' : model;
     assert.deepEqual(calls.sort(), [[expectedModel, 'clinic'], [expectedModel, 'guide']]);
     assert.equal(result.model, expectedModel);
     const [clinicOption] = result.recommendations;
@@ -151,15 +155,15 @@ test('authenticated search returns independent, source-linked rankings with the 
     assert.ok(option.references[0].excerpt.length);
     assert.doesNotMatch(JSON.stringify(result), /가상환자|synthetic-sheet-token|외부비공개/);
   }
-  const noClinic = await (await search('gpt-6.2-astra', '위통')).json();
+  const noClinic = await (await search('gpt-6-astra', '위통')).json();
   assert.equal(noClinic.status, 'insufficient');
   assert.equal(noClinic.guideSuggestions.status, 'ok');
   invalidGuide = true;
-  const partial = await (await search('gpt-6.2-astra', '소화불량')).json();
+  const partial = await (await search('gpt-6-astra', '소화불량')).json();
   assert.equal(partial.status, 'synthesized');
   assert.equal(partial.guideSuggestions.status, 'unavailable');
   calls.length = 0;
-  const legacy = await (await search('gpt-6.2-astra', '소화불량', true, '')).json();
+  const legacy = await (await search('gpt-6-astra', '소화불량', true, '')).json();
   assert.match(legacy.text, /평위산/);
   assert.deepEqual(legacy.rankings, []);
   assert.equal(legacy.guideSuggestions, undefined);

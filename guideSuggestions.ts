@@ -17,7 +17,7 @@ export type GuideSuggestions = {
   status: 'ok' | 'no_matches' | 'unavailable', message: string, recommendations: GuideOption[], shortlistNote?: string,
   bookNotice?: string,
 };
-type Model = 'gpt-6.2-astra' | 'gemini-4-neon';
+type Model = 'gpt-6-astra' | 'gemini-4-argon';
 
 const normalize = (s: unknown) => String(s ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 const formulaKey = (s: unknown) => normalize(s).replace(/^륙/, '육');
@@ -191,7 +191,7 @@ export async function recommendFromGuide(history: ReturnType<typeof guideUseHist
           indication: entry.indication, used: used.has(index + 1),
           fixedParts: fixedCombinations.get(index + 1)?.filter(id => id <= entries.length)})) }),
     ].join('\n\n');
-    const response = await generate(prompt, model === 'gpt-6.2-astra' ? 'gpt-astra' : 'gemini',
+    const response = await generate(prompt, model === 'gpt-6-astra' ? 'gpt-astra' : 'gemini',
       {exactSearchModel: model, responseSchema: bookMode ? bookSchema : guideSchema});
     const raw = JSON.parse(response.text);
     if (!Array.isArray(raw?.options) || raw.options.length > (bookMode ? 6 : 3)) throw Error('Invalid guide result');

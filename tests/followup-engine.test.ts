@@ -40,9 +40,9 @@ test('legacy requests default to Gemini and retain its model and prompt', async 
 
 test('synthesis requests use the selected models and send their structured response contract', async () => {
   const opts = {env, responseSchema: prescriptionSynthesisSchema};
-  await generateFollowUpResponse(prompt, 'gpt-astra', { ...opts, exactSearchModel:'gpt-6.2-astra', request: async (_, init) => {
+  await generateFollowUpResponse(prompt, 'gpt-astra', { ...opts, exactSearchModel:'gpt-6-astra', request: async (_, init) => {
     const body = JSON.parse(String(init?.body));
-    assert.equal(body.model, 'gpt-6.2-astra');
+    assert.equal(body.model, 'gpt-6-astra');
     assert.equal(body.store, false);
     assert.deepEqual(body.text.format, {type:'json_schema', name:'prescription_synthesis', strict:true, schema:prescriptionSynthesisSchema});
     return reply(completed());
@@ -51,26 +51,26 @@ test('synthesis requests use the selected models and send their structured respo
   let sent: any;
   try {
     globalThis.fetch = async (url, init) => {
-      assert.match(String(url instanceof Request ? url.url : url), /gemini-4-neon:generateContent/);
+      assert.match(String(url instanceof Request ? url.url : url), /gemini-4-argon:generateContent/);
       sent = JSON.parse(init?.body ? String(init.body) : await (url as Request).text());
       return reply({candidates:[{content:{role:'model',parts:[{text:'{"recommendations":[]}'}]},finishReason:'STOP'}]});
     };
-    await generateFollowUpResponse(prompt, 'gemini', {...opts, exactSearchModel:'gemini-4-neon'});
+    await generateFollowUpResponse(prompt, 'gemini', {...opts, exactSearchModel:'gemini-4-argon'});
   } finally { globalThis.fetch = originalFetch; }
   assert.equal(sent.generationConfig.responseMimeType, 'application/json');
   assert.deepEqual(sent.generationConfig.thinkingConfig, {thinkingLevel: 'MEDIUM'});
   assert.deepEqual(sent.generationConfig.responseJsonSchema, prescriptionSynthesisSchema);
 });
 
-test('Neon preserves medium thinking without a structured response schema', async t => {
+test('Argon preserves medium thinking without a structured response schema', async t => {
   let sent: any;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    assert.match(String(url instanceof Request ? url.url : url), /gemini-4-neon:generateContent/);
+    assert.match(String(url instanceof Request ? url.url : url), /gemini-4-argon:generateContent/);
     sent = JSON.parse(init?.body ? String(init.body) : await (url as Request).text());
     return reply({candidates:[{content:{role:'model',parts:[{text:'synthetic'}]},finishReason:'STOP'}]});
   });
-  const result = await generateFollowUpResponse(prompt, 'gemini', {env, exactSearchModel:'gemini-4-neon'});
-  assert.equal(result.model, 'gemini-4-neon');
+  const result = await generateFollowUpResponse(prompt, 'gemini', {env, exactSearchModel:'gemini-4-argon'});
+  assert.equal(result.model, 'gemini-4-argon');
   assert.deepEqual(sent.generationConfig, {thinkingConfig: {thinkingLevel: 'MEDIUM'}});
 });
 

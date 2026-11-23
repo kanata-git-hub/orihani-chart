@@ -60,10 +60,10 @@ function synthesisExample() {
 
 test('both selected models can infer a recurring base over a more frequent exact regimen with auditable, conditional add-ons', async () => {
   const {clinic,choice} = synthesisExample();
-  for (const model of ['gpt-6.2-astra','gemini-4-neon'] as const) {
+  for (const model of ['gpt-6-astra','gemini-4-argon'] as const) {
     const result = await recommendPrescriptions(clinic,'소화불량',model,async(prompt,engine,options)=>{
       assert.equal(options.exactSearchModel,model);
-      assert.equal(engine,model==='gpt-6.2-astra' ? 'gpt-astra' : 'gemini');
+      assert.equal(engine,model==='gpt-6-astra' ? 'gpt-astra' : 'gemini');
       const input=String(prompt);
       assert.match(input,/쯔무라/);
       assert.doesNotMatch(input,/합성이름|010-1234-5678|미전달탕/);
@@ -110,8 +110,8 @@ test('combining two separately supported formulas is labeled a hypothesis; mixin
     groupIds:[groupId('기본탕','보조탕'),groupId('빈용탕','비교탕')],
   };
   for (const additions of [[hypothetical],[]]) {
-    const result=await recommendPrescriptions(clinic,'소화불량','gemini-4-neon',async()=>({
-      text:JSON.stringify({recommendations:[{...choice,additions}]}),model:'gemini-4-neon',engine:'gemini',
+    const result=await recommendPrescriptions(clinic,'소화불량','gemini-4-argon',async()=>({
+      text:JSON.stringify({recommendations:[{...choice,additions}]}),model:'gemini-4-argon',engine:'gemini',
     }));
     assert.equal(result.status,'synthesized');
     const partners=result.recommendations[0].additions;
@@ -128,26 +128,26 @@ test('rank summaries use the chosen evidence basis and verified row counts; a sh
     ['targetFeedback','상세에 소화불량 호전 명시 1건'],
     ['contrast','전체 평가 좋음 · 포함 2/3건, 미포함 5/6건'],
   ]) {
-    const result=await recommendPrescriptions(clinic,'소화불량','gpt-6.2-astra',async()=>({
+    const result=await recommendPrescriptions(clinic,'소화불량','gpt-6-astra',async()=>({
       text:JSON.stringify({recommendations:[{...choice,rankBasis}],shortlistNote:note}),
-      model:'gpt-6.2-astra',engine:'gpt-astra',
+      model:'gpt-6-astra',engine:'gpt-astra',
     }));
     assert.equal(result.recommendations[0].headline,expected);
     assert.equal(result.shortlistNote,note);
   }
   const limited=summarize(sample('좋음',''),sample('좋음',''));
-  const result=await recommendPrescriptions(limited,'피로','gemini-4-neon',async()=>({
+  const result=await recommendPrescriptions(limited,'피로','gemini-4-argon',async()=>({
     text:JSON.stringify({recommendations:[{...choice,baseId:1,groupIds:[1],rankBasis:'solo',additions:[]}],shortlistNote:''}),
-    model:'gemini-4-neon',engine:'gemini',
+    model:'gemini-4-argon',engine:'gemini',
   }));
   assert.equal(result.recommendations[0].headline,'무가감 단독 2건 중 2건 좋음');
   assert.equal(result.recommendations[0].study.targetImproved,0);
   assert.match(result.shortlistNote!,/긍정 근거.*1개/);
   const withBackground=summarize(sample('좋음',''),sample('보통','','나처방'),
     ['가상인','두통','나처방','','좋음',''],['가상인','요통','나처방','','좋음','']);
-  const compared=await recommendPrescriptions(withBackground,'피로','gpt-6.2-astra',async()=>({
+  const compared=await recommendPrescriptions(withBackground,'피로','gpt-6-astra',async()=>({
     text:JSON.stringify({recommendations:[{...choice,baseId:1,groupIds:[1],rankBasis:'backgroundUse',additions:[]}],shortlistNote:''}),
-    model:'gpt-6.2-astra',engine:'gpt-astra',
+    model:'gpt-6-astra',engine:'gpt-astra',
   }));
   assert.equal(compared.recommendations[0].headline,'사용 빈도 · 검색 목표 1/2건, 다른 목표 0/2건');
 });
@@ -166,8 +166,8 @@ test('two members seen only in a three-formula regimen do not become an observed
     additions:[{componentIds:[ids.indexOf('나처방')+1],when:'동반 증상 경과를 확인할 때',
       why:'세 처방과 함께 사용된 사례가 있어 검토합니다.',groupIds:[1]}],
   };
-  const result=await recommendPrescriptions(clinic,'피로','gpt-6.2-astra',async()=>({
-    text:JSON.stringify({recommendations:[proposed]}),model:'gpt-6.2-astra',engine:'gpt-astra',
+  const result=await recommendPrescriptions(clinic,'피로','gpt-6-astra',async()=>({
+    text:JSON.stringify({recommendations:[proposed]}),model:'gpt-6-astra',engine:'gpt-astra',
   }));
   assert.equal(result.status,'synthesized');
   assert.equal(result.recommendations[0].study.solo.total,0);
@@ -184,9 +184,9 @@ test('bad references, duplicate bases, unreadable answers and outages never beco
     JSON.stringify({recommendations:[{...choice,additions:[{...choice.additions[0],componentIds:[componentId('기본탕')]}]}]}),
   ];
   for (const response of [...badChoices,undefined]) {
-    const result=await recommendPrescriptions(clinic,'소화불량','gpt-6.2-astra',async()=>{
+    const result=await recommendPrescriptions(clinic,'소화불량','gpt-6-astra',async()=>{
       if (response===undefined) throw Error('offline');
-      return {text:response,model:'gpt-6.2-astra',engine:'gpt-astra'};
+      return {text:response,model:'gpt-6-astra',engine:'gpt-astra'};
     });
     assert.equal(result.status,'model-unavailable');
     assert.deepEqual(result.recommendations,[]);
@@ -197,7 +197,7 @@ test('bad references, duplicate bases, unreadable answers and outages never beco
 test('no positive eligible record leaves evidence available without inventing an inference',async()=>{
   let calls=0;
   for (const clinic of [summarize(),summarize(sample('나쁨','피로 호전됨'),sample('보통',''),sample('미정',''),sample('',''))]) {
-    const result=await recommendPrescriptions(clinic,'피로','gemini-4-neon',async()=>{calls++;throw Error('unexpected');});
+    const result=await recommendPrescriptions(clinic,'피로','gemini-4-argon',async()=>{calls++;throw Error('unexpected');});
     assert.equal(result.status,'insufficient');
     assert.deepEqual(result.recommendations,[]);
   }
@@ -216,9 +216,9 @@ test('explicit target improvement in neutral feedback can support a base while t
   let calls=0;
   const reply=async()=>{
     calls++;
-    return {text:JSON.stringify({recommendations:[choice]}),model:'gpt-6.2-astra',engine:'gpt-astra'};
+    return {text:JSON.stringify({recommendations:[choice]}),model:'gpt-6-astra',engine:'gpt-astra'};
   };
-  const result=await recommendPrescriptions(clinic,'소화불량','gpt-6.2-astra',reply);
+  const result=await recommendPrescriptions(clinic,'소화불량','gpt-6-astra',reply);
   assert.equal(result.status,'synthesized');
   assert.equal(calls,1);
   const [recommended]=result.recommendations;
@@ -226,16 +226,16 @@ test('explicit target improvement in neutral feedback can support a base while t
   assert.deepEqual(recommended.study.solo,{total:2,good:0,neutral:1,bad:1});
   for (const row of [other,['가상인','소화불량','가처방','','나쁨','소화불량은 조금 좋아짐']]) {
     const unsupported=clinicalEvidence([headers,row],catalog,'소화불량');
-    const noChoice=await recommendPrescriptions(unsupported,'소화불량','gpt-6.2-astra',reply);
+    const noChoice=await recommendPrescriptions(unsupported,'소화불량','gpt-6-astra',reply);
     assert.equal(noChoice.status,'insufficient');
     assert.deepEqual(noChoice.recommendations,[]);
   }
   assert.equal(calls,1);
   const unrelatedBaseId=componentEvidence(clinic).findIndex(item=>item.formula==='나처방')+1;
   const unrelatedGroupId=clinic.groups.findIndex(group=>group.formula==='나처방')+1;
-  const badCitation=await recommendPrescriptions(clinic,'소화불량','gemini-4-neon',async()=>({
+  const badCitation=await recommendPrescriptions(clinic,'소화불량','gemini-4-argon',async()=>({
     text:JSON.stringify({recommendations:[{...choice,baseId:unrelatedBaseId,groupIds:[unrelatedGroupId]}]}),
-    model:'gemini-4-neon',engine:'gemini',
+    model:'gemini-4-argon',engine:'gemini',
   }));
   assert.equal(badCitation.status,'model-unavailable');
   assert.deepEqual(badCitation.recommendations,[]);
@@ -325,11 +325,11 @@ test('preserves whole clinical clauses in order and V-grade linkage, suppressing
 });
 test('requested models are used exclusively',async()=>{
  const calls:string[]=[];
- await generateFollowUpResponse('synthetic','gpt-astra',{env:{OPENAI_API_KEY:'test'},exactSearchModel:'gpt-6.2-astra',request:async(_,init)=>{
+ await generateFollowUpResponse('synthetic','gpt-astra',{env:{OPENAI_API_KEY:'test'},exactSearchModel:'gpt-6-astra',request:async(_,init)=>{
   calls.push(JSON.parse(String(init?.body)).model);
   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'ok'}]}]});
  }});
- await assert.rejects(generateFollowUpResponse('synthetic','gemini',{env:{GEMINI_API_KEY:'test'},exactSearchModel:'gemini-4-neon',geminiGenerate:async m=>{calls.push(m);throw Error('unavailable');}}));
- assert.deepEqual(calls,['gpt-6.2-astra','gemini-4-neon']);
+ await assert.rejects(generateFollowUpResponse('synthetic','gemini',{env:{GEMINI_API_KEY:'test'},exactSearchModel:'gemini-4-argon',geminiGenerate:async m=>{calls.push(m);throw Error('unavailable');}}));
+ assert.deepEqual(calls,['gpt-6-astra','gemini-4-argon']);
 });
 

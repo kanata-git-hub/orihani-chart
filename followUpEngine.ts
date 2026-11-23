@@ -18,7 +18,7 @@ interface Dependencies {
   geminiGenerate?: (model: string, prompt: string, key: string) => Promise<string>;
   wait?: (milliseconds: number) => Promise<void>;
   signal?: AbortSignal;
-  exactSearchModel?: 'gpt-6.2-astra' | 'gemini-4-neon';
+  exactSearchModel?: 'gpt-6-astra' | 'gemini-4-argon';
   responseSchema?: Record<string, unknown>;
 }
 
@@ -27,7 +27,7 @@ export async function generateFollowUpResponse(prompt: unknown, requestedEngine?
   if (engine !== 'gemini' && engine !== 'gpt-astra') throw new FollowUpError('INVALID_ENGINE', 400);
   if (typeof prompt !== 'string' || !prompt.trim()) throw new FollowUpError('INVALID_PROMPT', 400);
   const env = deps.env ?? process.env;
-  const openaiModel = deps.exactSearchModel === 'gpt-6.2-astra' ? deps.exactSearchModel : ASTRA_MODEL;
+  const openaiModel = ASTRA_MODEL;
 
   if (engine === 'gpt-astra') {
     if (!env.OPENAI_API_KEY) throw new FollowUpError('OPENAI_NOT_CONFIGURED', 503);
@@ -73,17 +73,17 @@ export async function generateFollowUpResponse(prompt: unknown, requestedEngine?
   const generate = deps.geminiGenerate ?? (async (model: string, input: string, apiKey: string) => {
     const response = await new GoogleGenAI({ apiKey }).models.generateContent({
       model, contents: [{ role: 'user', parts: [{ text: input }] }],
-      ...((deps.responseSchema || model === 'gemini-4-neon') && { config: {
+      ...((deps.responseSchema || model === 'gemini-4-argon') && { config: {
         ...(deps.responseSchema && { responseMimeType: 'application/json', responseJsonSchema: deps.responseSchema }),
-        // Preserve Argon's previous default instead of Neon's higher default.
-        ...(model === 'gemini-4-neon' && { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }),
+        // Keep the existing medium reasoning behavior for prescription search.
+        ...(model === 'gemini-4-argon' && { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }),
       } }),
     });
     return response.text ?? '';
   });
   const wait = deps.wait ?? (async (milliseconds: number) => { await new Promise(resolve => setTimeout(resolve, milliseconds)); });
   let lastRateLimit = false;
-  for (const model of deps.exactSearchModel === 'gemini-4-neon' ? [deps.exactSearchModel] : GEMINI_MODELS) {
+  for (const model of deps.exactSearchModel === 'gemini-4-argon' ? [deps.exactSearchModel] : GEMINI_MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const text = await generate(model, prompt, key);
