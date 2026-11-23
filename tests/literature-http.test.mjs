@@ -13,7 +13,7 @@ test('book access follows each Google account and never reuses another account\'
     if (original === undefined) delete process.env.PRESCRIPTION_BOOK_SHEET_ID;
     else process.env.PRESCRIPTION_BOOK_SHEET_ID = original;
   });
-  const row = ['B1', '가상도서', '증상별', '2', '가상 시험용 본문입니다.', '가상 증상'];
+  const row = ['B1', '���󵵼�', '����', '2', '���� ����� �����Դϴ�.', '���� ����'];
   let reads = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, 'https://sheets.googleapis.com/v4/spreadsheets/' + spreadsheetId + '/values/Books!A2:F');
@@ -26,29 +26,29 @@ test('book access follows each Google account and never reuses another account\'
     return Response.json({values: [row, row]});
   });
   assert.deepEqual((await readPrivateBooks('owner')).corpus.pages, [{
-    id: 'B1', book: '가상도서', section: '증상별', page: 2, text: row[4], topics: row[5],
+    id: 'B1', book: '���󵵼�', section: '����', page: 2, text: row[4], topics: row[5],
   }]);
   for (const token of ['denied', 'invalid-data']) {
     const result = await readPrivateBooks(token);
     assert.equal(result.corpus, undefined);
-    assert.match(result.notice, /쯔무라 제제 설명서/);
-    assert.doesNotMatch(JSON.stringify(result), /upstream-private|가상 시험용/);
+    assert.match(result.notice, /�깫�� ���� ������/);
+    assert.doesNotMatch(JSON.stringify(result), /upstream-private|���� �����/);
   }
   assert.equal(reads, 3);
 });
 
 test('authenticated search returns independent, source-linked rankings with the selected model', async t => {
   const realFetch = globalThis.fetch;
-  const patient = '가상환자';
-  const headers = ['성함', '증상', '처방', '효과', '효과(자세히)'];
+  const patient = '����ȯ��';
+  const headers = ['����', '����', 'ó��', 'ȿ��', 'ȿ��(�ڼ���)'];
   const rows = [headers,
-    [patient, '소화불량', '평위산', '좋음', ''],
-    [patient, '소화불량', '육군자탕', '나쁨', ''],
-    [patient, '외부비공개증상', '평위산', '보통', '외부비공개피드백'],
-    [patient, '피로', '육군자탕', '종결', ''],
-    [patient, '소화불량', '안중산', '', '미전달'],
+    [patient, '��ȭ�ҷ�', '������', '����', ''],
+    [patient, '��ȭ�ҷ�', '��������', '����', ''],
+    [patient, '�ܺκ��������', '������', '����', '�ܺκ�����ǵ��'],
+    [patient, '�Ƿ�', '��������', '����', ''],
+    [patient, '��ȭ�ҷ�', '���߻�', '', '������'],
   ];
-  const catalog = [['처방명'], ['평위산'], ['육군자탕'], ['안중산']];
+  const catalog = [['ó���'], ['������'], ['��������'], ['���߻�']];
   const calls = [];
   let invalidGuide = false;
   let listener;
@@ -79,35 +79,36 @@ test('authenticated search returns independent, source-linked rankings with the 
       if (url.includes('/synthetic-book-sheet/values/Books!A2:F')) {
         return Response.json({error: 'upstream-private'}, {status: 403});
       }
-      if (url.includes("'한약환자'!A1:W")) return Response.json({values: rows});
-      assert.ok(url.includes("'약재'!A1:D"));
+      if (url.includes("'�Ѿ�ȯ��'!A1:W")) return Response.json({values: rows});
+      assert.ok(url.includes("'����'!A1:D"));
       return Response.json({values: catalog});
     }
     const openai = url.includes('api.openai.com');
-    assert.ok(openai || url.includes('gemini-4-argon'));
+    assert.ok(openai || url.includes('gemini-4-neon'));
     const body = JSON.parse(init.body ?? await resource.text());
-    const model = openai ? body.model : 'gemini-4-argon';
+    const model = openai ? body.model : 'gemini-4-neon';
     if (openai) assert.equal(body.store, false);
+    else assert.deepEqual(body.generationConfig.thinkingConfig, {thinkingLevel: 'MEDIUM'});
     const prompt = openai ? body.input : body.contents[0].parts[0].text;
-    assert.doesNotMatch(prompt, /가상환자|synthetic-sheet-token|test@example|외부비공개/);
+    assert.doesNotMatch(prompt, /����ȯ��|synthetic-sheet-token|test@example|�ܺκ����/);
     const properties = (openai ? body.text.format.schema : body.generationConfig.responseJsonSchema).properties;
     let output;
     if (properties.options) {
       const evidence = JSON.parse(prompt.split('\n').find(line => line.startsWith('{"targets"')));
       const entry = name => evidence.entries.find(item => item.name === name);
-      assert.equal(entry('육군자탕').used, true);
-      assert.equal(entry('안중산').used, false);
+      assert.equal(entry('��������').used, true);
+      assert.equal(entry('���߻�').used, false);
       assert.ok(properties.options.items.required.includes('conditionPhrases'));
       calls.push([model, 'guide']);
       output = invalidGuide ? 'invalid' : JSON.stringify({options: [{
-        ids: [entry('안중산').id], reason: '자료에 기재된 증상과의 일치', indications: '기재 양상을 확인',
-        conditionPhrases: ['복부 긴장이 약하면서 위통·복통'], combinationRationale: '',
+        ids: [entry('���߻�').id], reason: '�ڷῡ ����� ������� ��ġ', indications: '���� ����� Ȯ��',
+        conditionPhrases: ['���� ������ ���ϸ鼭 ���롤����'], combinationRationale: '',
       }]});
     } else {
       assert.ok(properties.recommendations.items.required.includes('rankBasis'));
       calls.push([model, 'clinic']);
-      output = JSON.stringify({shortlistNote: '긍정적으로 평가된 다른 후보가 없습니다.', recommendations: [{
-        baseId: 1, rankBasis: 'solo', reason: '시트 단독 사용 결과', guidance: '', groupIds: [1], limitation: '한 건', additions: [],
+      output = JSON.stringify({shortlistNote: '���������� �򰡵� �ٸ� �ĺ��� �����ϴ�.', recommendations: [{
+        baseId: 1, rankBasis: 'solo', reason: '��Ʈ �ܵ� ��� ���', guidance: '', groupIds: [1], limitation: '�� ��', additions: [],
       }]});
     }
     return Response.json(openai
@@ -121,42 +122,46 @@ test('authenticated search returns independent, source-linked rankings with the 
     method: 'POST', headers: {'Content-Type': 'application/json', ...(auth && {Authorization: 'Bearer synthetic-app-token-long-enough'})},
     body: JSON.stringify({model, query, accessToken: 'synthetic-sheet-token', view}),
   });
-  assert.equal((await search('gpt-6.2-astra', '소화불량', false)).status, 401);
-  for (const model of ['gpt-6.2-astra', 'gemini-4-argon']) {
+  assert.equal((await search('gpt-6.2-astra', '��ȭ�ҷ�', false)).status, 401);
+  assert.equal((await search('unknown-model', '��ȭ�ҷ�')).status, 400);
+  for (const model of ['gpt-6.2-astra', 'gemini-4-neon', 'gemini-4-argon']) {
     calls.length = 0;
-    const response = await search(model, '소화불량');
+    const response = await search(model, '��ȭ�ҷ�');
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const result = await response.json();
-    assert.deepEqual(calls.sort(), [[model, 'clinic'], [model, 'guide']]);
+    const expectedModel = model === 'gemini-4-argon' ? 'gemini-4-neon' : model;
+    assert.deepEqual(calls.sort(), [[expectedModel, 'clinic'], [expectedModel, 'guide']]);
+    assert.equal(result.model, expectedModel);
     const [clinicOption] = result.recommendations;
-    assert.equal(clinicOption.base, '평위산');
-    assert.match(clinicOption.headline, /단독/);
+    assert.equal(clinicOption.base, '������');
+    assert.match(clinicOption.headline, /�ܵ�/);
     assert.equal(clinicOption.study.solo.good, 1);
     assert.equal(clinicOption.study.targetImproved, 0);
     assert.equal(clinicOption.study.absent.bad, 1);
     assert.equal(clinicOption.study.otherTargets.included.neutral, 1);
     assert.ok(result.shortlistNote);
     assert.equal(result.guideSuggestions.status, 'ok');
-    assert.match(result.guideSuggestions.bookNotice, /임상 서적을 열 수 없어/);
+    assert.match(result.guideSuggestions.bookNotice, /�ӻ� ������ �� �� ����/);
     const [option] = result.guideSuggestions.recommendations;
-    assert.equal(option.formula, '안중산');
+    assert.equal(option.formula, '���߻�');
     assert.equal(option.rank, 1);
-    assert.equal(option.conditionSummary, '복부 긴장이 약하면서 위통·복통');
+    assert.equal(option.conditionSummary, '���� ������ ���ϸ鼭 ���롤����');
     assert.match(option.references[0].url, /^https:\/\//);
     assert.ok(option.references[0].excerpt.length);
-    assert.doesNotMatch(JSON.stringify(result), /가상환자|synthetic-sheet-token|외부비공개/);
+    assert.doesNotMatch(JSON.stringify(result), /����ȯ��|synthetic-sheet-token|�ܺκ����/);
   }
-  const noClinic = await (await search('gpt-6.2-astra', '위통')).json();
+  const noClinic = await (await search('gpt-6.2-astra', '����')).json();
   assert.equal(noClinic.status, 'insufficient');
   assert.equal(noClinic.guideSuggestions.status, 'ok');
   invalidGuide = true;
-  const partial = await (await search('gpt-6.2-astra', '소화불량')).json();
+  const partial = await (await search('gpt-6.2-astra', '��ȭ�ҷ�')).json();
   assert.equal(partial.status, 'synthesized');
   assert.equal(partial.guideSuggestions.status, 'unavailable');
   calls.length = 0;
-  const legacy = await (await search('gpt-6.2-astra', '소화불량', true, '')).json();
-  assert.match(legacy.text, /평위산/);
+  const legacy = await (await search('gpt-6.2-astra', '��ȭ�ҷ�', true, '')).json();
+  assert.match(legacy.text, /������/);
   assert.deepEqual(legacy.rankings, []);
   assert.equal(legacy.guideSuggestions, undefined);
 });
+

@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 export type FollowUpEngine = 'gemini' | 'gpt-astra';
 export const ASTRA_MODEL = 'gpt-6-astra';
@@ -18,7 +18,7 @@ interface Dependencies {
   geminiGenerate?: (model: string, prompt: string, key: string) => Promise<string>;
   wait?: (milliseconds: number) => Promise<void>;
   signal?: AbortSignal;
-  exactSearchModel?: 'gpt-6.2-astra' | 'gemini-4-argon';
+  exactSearchModel?: 'gpt-6.2-astra' | 'gemini-4-neon';
   responseSchema?: Record<string, unknown>;
 }
 
@@ -73,13 +73,17 @@ export async function generateFollowUpResponse(prompt: unknown, requestedEngine?
   const generate = deps.geminiGenerate ?? (async (model: string, input: string, apiKey: string) => {
     const response = await new GoogleGenAI({ apiKey }).models.generateContent({
       model, contents: [{ role: 'user', parts: [{ text: input }] }],
-      ...(deps.responseSchema && { config: { responseMimeType: 'application/json', responseJsonSchema: deps.responseSchema } }),
+      ...((deps.responseSchema || model === 'gemini-4-neon') && { config: {
+        ...(deps.responseSchema && { responseMimeType: 'application/json', responseJsonSchema: deps.responseSchema }),
+        // Preserve Argon's previous default instead of Neon's higher default.
+        ...(model === 'gemini-4-neon' && { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }),
+      } }),
     });
     return response.text ?? '';
   });
   const wait = deps.wait ?? (async (milliseconds: number) => { await new Promise(resolve => setTimeout(resolve, milliseconds)); });
   let lastRateLimit = false;
-  for (const model of deps.exactSearchModel === 'gemini-4-argon' ? [deps.exactSearchModel] : GEMINI_MODELS) {
+  for (const model of deps.exactSearchModel === 'gemini-4-neon' ? [deps.exactSearchModel] : GEMINI_MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const text = await generate(model, prompt, key);
@@ -94,3 +98,4 @@ export async function generateFollowUpResponse(prompt: unknown, requestedEngine?
   }
   throw new FollowUpError(lastRateLimit ? 'QUOTA_EXCEEDED' : 'GEMINI_REQUEST_FAILED', lastRateLimit ? 429 : 502);
 }
+
