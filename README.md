@@ -29,7 +29,7 @@ keeps the previous result. Astra never silently falls back to Gemini.
 
 ## Prescription recipe lookup
 
-The separate **처방 레시피** tab searches the connected patient sheet by name,
+The separate **ó�� ������** tab searches the connected patient sheet by name,
 with optional gender and symptom filters. Select a patient after checking their
 chart number, age, symptoms and latest record date. Records are grouped by chart
 number; a historical symptom match still opens that patient's newest record.
@@ -48,16 +48,19 @@ Searches, selected recipes and expanded day panels are saved in the browser per
 signed-in account. Refreshing or switching menus restores the previous view;
 restored recipes show their lookup timestamp and can be refreshed from the sheet.
 The recipe tab's clear button removes its saved state.
-Parenthesized `마황(5g)` and `마황 고용량(2.5g)` modifiers in either 가 or 감
+Parenthesized `��Ȳ(5g)` and `��Ȳ ���뷮(2.5g)` modifiers in either �� or ��
 specify the final amount per pack. Two packs per day give 10g/day and 5g/day,
 respectively; this replaces any base ephedra amount before multiplying by days.
 The high-dose label uses the same ephedra ingredient identity to avoid duplicates.
-Registered formula names in `가` are merged with the three formula columns,
+Registered formula names in `��` are merged with the three formula columns,
 using the same maximum daily amount per herb. Separate formulas or mixed formula/herb
 entries with commas, semicolons or newlines; a group of formula names may also use `+`.
-All formulas are merged before herb modifiers, regardless of their order in `가`.
-Repeated formulas are merged once. A formula entered only in `가` also works.
-Other additions use explicit daily grams. An unknown formula or herb addition without
+All formulas are merged before herb modifiers, regardless of their order in `��`.
+Repeated formulas are merged once. A formula entered only in `��` also works.
+Other additions use explicit daily grams. An explicitly dosed extra herb such as
+`��� 5g` does not need to appear in the formula ingredient sheet: it is added as
+5g/day under the entered name. Existing catalog names are retained when available.
+An unknown formula or herb addition without
 a quantity stops calculation; a bare removal excludes the whole herb, while `N/D`
 retains that ratio.
 Run `npm run test:recipe` for calculation and HTTP regression checks.
@@ -71,4 +74,5 @@ Astra uses the Responses API with `store: false`, medium reasoning and a 240-sec
 request timeout. Run `npm run test:followup`, `npm run test:security`,
 `npm run lint`, and `npm run build` to validate changes. Tests use synthetic data
 and mocked external services; they do not verify a live API key or model access.
+
 
