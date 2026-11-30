@@ -3,96 +3,96 @@ import assert from 'node:assert/strict';
 import { searchPrescriptionPatients, getLatestPrescriptionPatient, calculatePrescriptionRecipe, createPrescriptionRecipe, RecipeError } from '../prescriptionRecipe.ts';
 import type { SheetRows } from '../prescriptionRecipe.ts';
 
-const header = ['����', '��ȣ', '����', '����', '����', '����/�ѱⰣ', '������', '�����', '1�� ���ڹ߼�', '1��', '2�� ���ڹ߼�', '2��', '����', 'ó��', 'ó��2', 'ó��3', '��', '��', 'ó�� ����'];
-const row = (number: string, name: string, date: string, symptoms: string, formula = '�׽�Ʈó�氡', gender = '��'): unknown[] => [name, number, '40', gender, '', '', date, '', '', '', '', '', symptoms, formula];
+const header = ['성함', '번호', '나이', '성별', '상태', '현재/총기간', '결제일', '배송일', '1차 문자발송', '1차', '2차 문자발송', '2차', '증상', '처방', '처방2', '처방3', '가', '감', '처방 조합'];
+const row = (number: string, name: string, date: string, symptoms: string, formula = '테스트처방가', gender = '여'): unknown[] => [name, number, '40', gender, '', '', date, '', '', '', '', '', symptoms, formula];
 const herbRows: SheetRows = [
-  ['��ȣ', 'ó���', '�����', '�Է�'],
-  [1, '�׽�Ʈó�氡', '���簡', 2], [1, '�׽�Ʈó�氡', '���糪', 0.29],
-  [2, '�׽�Ʈó�泪', '���簡', 4], [2, '�׽�Ʈó�泪', '�����', 1.5],
+  ['번호', '처방명', '약재명', '함량'],
+  [1, '테스트처방가', '약재가', 2], [1, '테스트처방가', '약재나', 0.29],
+  [2, '테스트처방나', '약재가', 4], [2, '테스트처방나', '약재다', 1.5],
 ];
 
 test('same-name patients stay separate by chart number; optional gender and symptoms narrow candidates', () => {
-  const rows = [header, row('101', '�׽�Ʈȯ��', '2026. 10. 01', '��ȭ ����'), row('102', '�׽�Ʈȯ��', '2026. 10. 02', '���� ����', undefined, '��')];
-  assert.equal(searchPrescriptionPatients(rows, { name: '�׽�Ʈȯ��' }).length, 2);
-  assert.equal(searchPrescriptionPatients(rows, { name: '�׽�Ʈȯ��', gender: '��' })[0].chartNumber, '101');
-  assert.equal(searchPrescriptionPatients(rows, { name: '�׽�Ʈ', symptoms: '����' })[0].chartNumber, '102');
+  const rows = [header, row('101', '테스트환자', '2026. 10. 01', '소화 불편'), row('102', '테스트환자', '2026. 10. 02', '수면 불편', undefined, '남')];
+  assert.equal(searchPrescriptionPatients(rows, { name: '테스트환자' }).length, 2);
+  assert.equal(searchPrescriptionPatients(rows, { name: '테스트환자', gender: '여' })[0].chartNumber, '101');
+  assert.equal(searchPrescriptionPatients(rows, { name: '테스트', symptoms: '수면' })[0].chartNumber, '102');
 });
 
 test('historical symptom finds patient but latest undelivered prescription comes from entire history', () => {
-  const older = row('101', '�׽�Ʈȯ��', '2026. 9. 1', '����'); older[7] = '2026. 9. 3';
-  const newer = row('101', '�׽�Ʈȯ��', '2026. 10. 30', '��ȭ ����', '�׽�Ʈó�泪');
-  const [patient] = searchPrescriptionPatients([header, older, newer], { name: '�׽�Ʈȯ��', symptoms: '����' });
+  const older = row('101', '테스트환자', '2026. 9. 1', '두통'); older[7] = '2026. 9. 3';
+  const newer = row('101', '테스트환자', '2026. 10. 30', '소화 불편', '테스트처방나');
+  const [patient] = searchPrescriptionPatients([header, older, newer], { name: '테스트환자', symptoms: '두통' });
   assert.equal(patient.rowNumber, 3);
-  assert.deepEqual(patient.formulas, ['�׽�Ʈó�泪']);
-  assert.equal(patient.dateLabel, '������');
+  assert.deepEqual(patient.formulas, ['테스트처방나']);
+  assert.equal(patient.dateLabel, '결제일');
   assert.equal(patient.recordCount, 2);
 });
 
 test('equal or absent dates use bottom row, and blank chart numbers never merge', () => {
-  const rows = [header, row('', '����ȯ��', '', '��'), row('', '����ȯ��', '', '��'), row('103', '��¥ȯ��', '2026-10-30', '��'), row('103', '��¥ȯ��', '2026-10-30', '��')];
-  const patients = searchPrescriptionPatients(rows, { name: '����ȯ��' });
+  const rows = [header, row('', '동명환자', '', '가'), row('', '동명환자', '', '나'), row('103', '날짜환자', '2026-10-30', '가'), row('103', '날짜환자', '2026-10-30', '나')];
+  const patients = searchPrescriptionPatients(rows, { name: '동명환자' });
   assert.deepEqual(patients.map(p => p.rowNumber), [3, 2]);
   assert.notEqual(patients[0].id, patients[1].id);
   assert.equal(getLatestPrescriptionPatient(rows, 'chart:103').rowNumber, 5);
 });
 
 test('delivery date is fallback; malformed calendar dates are not accepted as newer', () => {
-  const delivered = row('101', '�׽�Ʈȯ��', '', '��'); delivered[7] = '2026-10-29';
-  const invalid = row('101', '�׽�Ʈȯ��', '2026-02-31', '��');
+  const delivered = row('101', '테스트환자', '', '가'); delivered[7] = '2026-10-29';
+  const invalid = row('101', '테스트환자', '2026-02-31', '나');
   const patient = getLatestPrescriptionPatient([header, delivered, invalid], 'chart:101');
   assert.equal(patient.rowNumber, 2);
-  assert.equal(patient.dateLabel, '�����');
+  assert.equal(patient.dateLabel, '배송일');
 });
 
 test('max duplicate grams across formulas; exact source names and fractional daily grams survive', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-10-30', '��'); patientRow[14] = '�׽�Ʈó�泪';
+  const patientRow = row('101', '테스트환자', '2026-10-30', '가'); patientRow[14] = '테스트처방나';
   const result = createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101');
-  assert.deepEqual(result.herbs, [{ name: '���簡', dailyGrams: 4 }, { name: '���糪', dailyGrams: 0.29 }, { name: '�����', dailyGrams: 1.5 }]);
+  assert.deepEqual(result.herbs, [{ name: '약재가', dailyGrams: 4 }, { name: '약재나', dailyGrams: 0.29 }, { name: '약재다', dailyGrams: 1.5 }]);
   assert.equal(Number((result.herbs[1].dailyGrams * 7).toFixed(2)), 2.03);
 });
 
 test('latest empty prescription blocks calculation instead of silently substituting an old one', () => {
-  const rows = [header, row('101', '�׽�Ʈȯ��', '2026-10-01', '��'), row('101', '�׽�Ʈȯ��', '2026-10-30', '��', '')];
-  assert.throws(() => createPrescriptionRecipe(rows, herbRows, 'chart:101'), /���� �ֱ� ��Ͽ� ó���� �����ϴ�/);
+  const rows = [header, row('101', '테스트환자', '2026-10-01', '가'), row('101', '테스트환자', '2026-10-30', '나', '')];
+  assert.throws(() => createPrescriptionRecipe(rows, herbRows, 'chart:101'), /가장 최근 기록에 처방이 없습니다/);
 });
 
 test('missing formulas, malformed quantities and duplicate catalog rows fail without partial recipes', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-10-30', '��'); patientRow[14] = '����ó��';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /ã�� ���߽��ϴ�/);
+  const patientRow = row('101', '테스트환자', '2026-10-30', '가'); patientRow[14] = '없는처방';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /찾지 못했습니다/);
   patientRow[14] = '';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], [...herbRows, [1, '�׽�Ʈó�氡', '���簡', 2]], 'chart:101'), /�ߺ� ���/);
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], [herbRows[0], [1, '�׽�Ʈó�氡', '���簡', '�� 2']], 'chart:101'), /�Է�/);
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], [...herbRows, [1, '테스트처방가', '약재가', 2]], 'chart:101'), /중복 등록/);
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], [herbRows[0], [1, '테스트처방가', '약재가', '약 2']], 'chart:101'), /함량/);
 });
 
 test('explicit herb additions add grams and plain herb removals remove the herb', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-10-30', '��');
-  patientRow[16] = '���簡 +1g, ����� 0.5g'; patientRow[17] = '���糪';
+  const patientRow = row('101', '테스트환자', '2026-10-30', '가');
+  patientRow[16] = '약재가 +1g, 약재다 0.5g'; patientRow[17] = '약재나';
   const result = createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101');
-  assert.deepEqual(result.herbs, [{ name: '���簡', dailyGrams: 3 }, { name: '�����', dailyGrams: 0.5 }]);
+  assert.deepEqual(result.herbs, [{ name: '약재가', dailyGrams: 3 }, { name: '약재다', dailyGrams: 0.5 }]);
   assert.equal(result.warnings.length, 2);
 });
 
 test('unsupported ratios, undosed additions and ambiguous combination text block calculation', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-10-30', '��');
-  patientRow[17] = '���簡 ����';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /���� ����/);
-  patientRow[17] = ''; patientRow[16] = '�̵�Ͼ���';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /�뷮�� ���ų�/);
-  patientRow[16] = ''; patientRow[18] = '�׽�Ʈó�氡 (1/2)';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /ó�� ����/);
+  const patientRow = row('101', '테스트환자', '2026-10-30', '가');
+  patientRow[17] = '약재가 절반';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /남길 비율/);
+  patientRow[17] = ''; patientRow[16] = '미등록약재';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /용량이 없거나/);
+  patientRow[16] = ''; patientRow[18] = '테스트처방가 (1/2)';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /처방 조합/);
 });
 
 test('explicit daily grams add uncatalogued herbs to a three-formula recipe', () => {
-  const catalog: SheetRows = [...herbRows, [3, '�׽�Ʈó���', '�����', 3]];
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-30', '��');
-  patientRow[14] = '�׽�Ʈó�泪'; patientRow[15] = '�׽�Ʈó���';
-  for (const [addition, dailyGrams] of [['��� 5g', 5], [' ��� ��.���� ', 2.5], ['��� +5g', 5]] as const) {
+  const catalog: SheetRows = [...herbRows, [3, '테스트처방다', '약재라', 3]];
+  const patientRow = row('101', '테스트환자', '2026-11-30', '가');
+  patientRow[14] = '테스트처방나'; patientRow[15] = '테스트처방다';
+  for (const [addition, dailyGrams] of [['녹용 5g', 5], [' 녹용 ２.５Ｇ ', 2.5], ['녹용 +5g', 5]] as const) {
     patientRow[16] = addition;
     const result = createPrescriptionRecipe([header, patientRow], catalog, 'chart:101');
     assert.deepEqual(result.herbs, [
-      { name: '���簡', dailyGrams: 4 }, { name: '���糪', dailyGrams: 0.29 },
-      { name: '�����', dailyGrams: 1.5 }, { name: '�����', dailyGrams: 3 },
-      { name: '���', dailyGrams },
+      { name: '약재가', dailyGrams: 4 }, { name: '약재나', dailyGrams: 0.29 },
+      { name: '약재다', dailyGrams: 1.5 }, { name: '약재라', dailyGrams: 3 },
+      { name: '녹용', dailyGrams },
     ]);
     assert.deepEqual([1, 7, 15, 30].map(days => result.herbs.at(-1)!.dailyGrams * days),
       [dailyGrams, dailyGrams * 7, dailyGrams * 15, dailyGrams * 30]);
@@ -100,32 +100,32 @@ test('explicit daily grams add uncatalogued herbs to a three-formula recipe', ()
 });
 
 test('uncatalogued herbs retain duplicate and removal rules', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-30', '��');
-  patientRow[16] = '��� 5g'; patientRow[17] = '��� 1/2';
-  assert.deepEqual(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs.at(-1), { name: '���', dailyGrams: 2.5 });
-  patientRow[17] = '���';
-  assert.equal(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs.some(herb => herb.name === '���'), false);
-  patientRow[17] = ''; patientRow[16] = '��� 5g, �� �� +1g';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /�ߺ�/);
+  const patientRow = row('101', '테스트환자', '2026-11-30', '가');
+  patientRow[16] = '녹용 5g'; patientRow[17] = '녹용 1/2';
+  assert.deepEqual(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs.at(-1), { name: '녹용', dailyGrams: 2.5 });
+  patientRow[17] = '녹용';
+  assert.equal(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs.some(herb => herb.name === '녹용'), false);
+  patientRow[17] = ''; patientRow[16] = '녹용 5g, 녹 용 +1g';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /중복/);
 });
 
 test('uncatalogued additions do not reinterpret malformed quantities as part of the herb name', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-30', '��');
-  for (const addition of ['���', '��� 0g', '��� -5g', '��� ?5g', '��� .5g', '��� /5g', '��� 1/2g', '��� 5mg', '��� 2.5.5g', ' 5g', ':5g']) {
+  const patientRow = row('101', '테스트환자', '2026-11-30', '가');
+  for (const addition of ['녹용', '녹용 0g', '녹용 -5g', '녹용 −5g', '녹용 .5g', '녹용 /5g', '녹용 1/2g', '녹용 5mg', '녹용 2.5.5g', ' 5g', ':5g']) {
     patientRow[16] = addition;
     assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), RecipeError, addition);
   }
 });
 
 test('a registered formula with a dose is not silently added as a single herb', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-30', '��');
-  patientRow[16] = '�׽�Ʈó�泪 2g';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /ó��/);
+  const patientRow = row('101', '테스트환자', '2026-11-30', '가');
+  patientRow[16] = '테스트처방나 2g';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /처방/);
 });
 
 test('only-combination rows work and normalized headers tolerate spaces/newlines', () => {
-  const customHeader = header.map(h => h === 'ó�� ����' ? 'ó��\n����' : h === '������' ? '����\n��' : h);
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026. 10. 30', '��', ''); patientRow[18] = '�׽�Ʈó�氡 + �׽�Ʈó�泪';
+  const customHeader = header.map(h => h === '처방 조합' ? '처방\n조합' : h === '결제일' ? '결제\n일' : h);
+  const patientRow = row('101', '테스트환자', '2026. 10. 30', '가', ''); patientRow[18] = '테스트처방가 + 테스트처방나';
   assert.equal(createPrescriptionRecipe([customHeader, patientRow], herbRows, 'chart:101').herbs.length, 3);
 });
 
@@ -135,63 +135,63 @@ test('empty searches and nonexistent patient ids are rejected', () => {
 });
 
 test('numberless selection is invalidated when its sheet row changes', () => {
-  const rows = [header, row('', '�׽�Ʈȯ��', '', '��')];
-  const [patient] = searchPrescriptionPatients(rows, { name: '�׽�Ʈȯ��' });
-  rows[1] = row('', '�ٸ�ȯ��', '', '��');
-  assert.throws(() => getLatestPrescriptionPatient(rows, patient.id), /�ٽ� �˻�/);
+  const rows = [header, row('', '테스트환자', '', '가')];
+  const [patient] = searchPrescriptionPatients(rows, { name: '테스트환자' });
+  rows[1] = row('', '다른환자', '', '가');
+  assert.throws(() => getLatestPrescriptionPatient(rows, patient.id), /다시 검색/);
 });
 
 test('matching explicit trailing combination modifiers calculate once and do not duplicate display', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-10-30', '��');
-  patientRow[16] = '���簡 1g �߰�'; patientRow[17] = '���糪';
-  patientRow[18] = '�׽�Ʈó�氡 (��: ���簡 1g �߰�, ��: ���糪)';
+  const patientRow = row('101', '테스트환자', '2026-10-30', '가');
+  patientRow[16] = '약재가 1g 추가'; patientRow[17] = '약재나';
+  patientRow[18] = '테스트처방가 (가: 약재가 1g 추가, 감: 약재나)';
   const result = createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101');
-  assert.deepEqual(result.herbs, [{ name: '���簡', dailyGrams: 3 }]);
+  assert.deepEqual(result.herbs, [{ name: '약재가', dailyGrams: 3 }]);
   assert.equal(result.patient.prescription, patientRow[18]);
-  patientRow[16] = ''; patientRow[18] = '�׽�Ʈó�氡 (��: ���糪)';
-  assert.deepEqual(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs, [{ name: '���簡', dailyGrams: 2 }]);
+  patientRow[16] = ''; patientRow[18] = '테스트처방가 (감: 약재나)';
+  assert.deepEqual(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs, [{ name: '약재가', dailyGrams: 2 }]);
 });
 
 test('combination notes that disagree with separate modifier columns are rejected', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-10-30', '��');
-  patientRow[17] = '���糪'; patientRow[18] = '�׽�Ʈó�氡 (��: ���簡)';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /ó�� ����/);
-  patientRow[17] = ''; patientRow[18] = '�׽�Ʈó�氡 (��: ���糪)';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /ó�� ����/);
+  const patientRow = row('101', '테스트환자', '2026-10-30', '가');
+  patientRow[17] = '약재나'; patientRow[18] = '테스트처방가 (감: 약재가)';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /처방 조합/);
+  patientRow[17] = ''; patientRow[18] = '테스트처방가 (감: 약재나)';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /처방 조합/);
 });
 
 test('herb fractions retain the indicated ratio; invalid ratios are rejected', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-10-30', '��');
-  patientRow[17] = '���簡 1/2';
-  assert.deepEqual(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs, [{ name: '���簡', dailyGrams: 1 }, { name: '���糪', dailyGrams: 0.29 }]);
-  for (const invalid of ['���簡 1/0', '���簡 3/2']) {
+  const patientRow = row('101', '테스트환자', '2026-10-30', '가');
+  patientRow[17] = '약재가 1/2';
+  assert.deepEqual(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs, [{ name: '약재가', dailyGrams: 1 }, { name: '약재나', dailyGrams: 0.29 }]);
+  for (const invalid of ['약재가 1/0', '약재가 3/2']) {
     patientRow[17] = invalid;
-    assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /���� ������/);
+    assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /남길 비율은/);
   }
-  for (const duplicate of ['���簡 1/2, ���簡 1/2', '���簡 1/2, ���簡']) {
+  for (const duplicate of ['약재가 1/2, 약재가 1/2', '약재가 1/2, 약재가']) {
     patientRow[17] = duplicate;
-    assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /�ߺ�/);
+    assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /중복/);
   }
 });
 
 test('ambiguous addition to an existing herb is blocked, while an explicit extra amount works', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-10-30', '��'); patientRow[16] = '���簡 1g';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /�߰������� ����������/);
-  patientRow[16] = '���簡 1g �߰�';
+  const patientRow = row('101', '테스트환자', '2026-10-30', '가'); patientRow[16] = '약재가 1g';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /추가량인지 최종량인지/);
+  patientRow[16] = '약재가 1g 추가';
   assert.equal(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs[0].dailyGrams, 3);
 });
 
 const ephedraRows: SheetRows = [
-  ['��ȣ', 'ó���', '�����', '�Է�'],
-  [1, '�׽�Ʈó�氡', '���簡', 2],
-  [1, '�׽�Ʈó�氡', '��Ȳ', 3],
-  [2, '�׽�Ʈó�泪', '���糪', 1],
-  [3, '�׽�Ʈó���', '��Ȳ ���뷮', 6],
-  [4, '�׽�Ʈó���', '�Ĺ�', 2],
-  [4, '�׽�Ʈó���', '�ҿ�', 2],
+  ['번호', '처방명', '약재명', '함량'],
+  [1, '테스트처방가', '약재가', 2],
+  [1, '테스트처방가', '마황', 3],
+  [2, '테스트처방나', '약재나', 1],
+  [3, '테스트처방다', '마황 고용량', 6],
+  [4, '테스트처방라', '후박', 2],
+  [4, '테스트처방라', '소엽', 2],
 ];
-const ephedraPatient = (addition = '', removal = '', formula = '�׽�Ʈó�氡') => {
-  const patientRow = row('901', '����ȯ��', '2026-10-31', '��������', formula);
+const ephedraPatient = (addition = '', removal = '', formula = '테스트처방가') => {
+  const patientRow = row('901', '가상환자', '2026-10-31', '가상증상', formula);
   patientRow[16] = addition;
   patientRow[17] = removal;
   return patientRow;
@@ -199,174 +199,174 @@ const ephedraPatient = (addition = '', removal = '', formula = '�׽�Ʈó��
 
 test('parenthesized ephedra is final per-pack target times two, with exact course quantities', () => {
   for (const [input, expectedName, daily, totals] of [
-    ['��Ȳ(5g)', '��Ȳ', 10, [10, 70, 150, 300]],
-    ['��Ȳ(6g)', '��Ȳ', 12, [12, 84, 180, 360]],
-    ['��Ȳ(2.5g)', '��Ȳ', 5, [5, 35, 75, 150]],
-    ['��Ȳ ���뷮(2.5g)', '��Ȳ ���뷮', 5, [5, 35, 75, 150]],
+    ['마황(5g)', '마황', 10, [10, 70, 150, 300]],
+    ['마황(6g)', '마황', 12, [12, 84, 180, 360]],
+    ['마황(2.5g)', '마황', 5, [5, 35, 75, 150]],
+    ['마황 고용량(2.5g)', '마황 고용량', 5, [5, 35, 75, 150]],
   ] as const) {
     const result = createPrescriptionRecipe([header, ephedraPatient(input)], ephedraRows, 'chart:901');
-    const ephedra = result.herbs.filter(herb => herb.name.startsWith('��Ȳ'));
+    const ephedra = result.herbs.filter(herb => herb.name.startsWith('마황'));
     assert.deepEqual(ephedra, [{ name: expectedName, dailyGrams: daily }]);
     assert.deepEqual([1, 7, 15, 30].map(days => ephedra[0].dailyGrams * days), totals);
-    assert.equal(result.herbs.find(herb => herb.name === '���簡')?.dailyGrams, 2);
+    assert.equal(result.herbs.find(herb => herb.name === '약재가')?.dailyGrams, 2);
     assert.equal(result.warnings.length, 1);
-    assert.match(result.warnings[0], /g\/�� �� 2�� = .*g\/���� ������/);
-    assert.doesNotMatch(result.warnings[0], /�뷮�� �߰�/);
+    assert.match(result.warnings[0], /g\/팩 × 2팩 = .*g\/일을 최종량/);
+    assert.doesNotMatch(result.warnings[0], /용량에 추가/);
   }
 });
 
 test('per-pack targets normalize whitespace, fullwidth punctuation and uppercase gram unit', () => {
-  for (const input of [' ��Ȳ ( 5 G ) ', '��Ȳ�����磩', '�� Ȳ (5g)', '��Ȳ\t( 5g )', '��Ȳ(5�׷�)']) {
+  for (const input of [' 마황 ( 5 G ) ', '마황（５ｇ）', '마 황 (5g)', '마황\t( 5g )', '마황(5그램)']) {
     const result = createPrescriptionRecipe([header, ephedraPatient(input)], ephedraRows, 'chart:901');
-    assert.deepEqual(result.herbs.find(herb => herb.name === '��Ȳ'), { name: '��Ȳ', dailyGrams: 10 });
+    assert.deepEqual(result.herbs.find(herb => herb.name === '마황'), { name: '마황', dailyGrams: 10 });
   }
-  const result = createPrescriptionRecipe([header, ephedraPatient(' ��Ȳ  ���뷮 �� 2.5 G �� ')], ephedraRows, 'chart:901');
-  assert.deepEqual(result.herbs.find(herb => herb.name.startsWith('��Ȳ')), { name: '��Ȳ ���뷮', dailyGrams: 5 });
+  const result = createPrescriptionRecipe([header, ephedraPatient(' 마황  고용량 （ 2.5 G ） ')], ephedraRows, 'chart:901');
+  assert.deepEqual(result.herbs.find(herb => herb.name.startsWith('마황')), { name: '마황 고용량', dailyGrams: 5 });
 });
 
-test('ephedra aliases share a base key and target overwrite, including the �� column', () => {
-  const patientRow = ephedraPatient('', '��Ȳ ���뷮(2.5g)');
-  patientRow[14] = '�׽�Ʈó���';
+test('ephedra aliases share a base key and target overwrite, including the 감 column', () => {
+  const patientRow = ephedraPatient('', '마황 고용량(2.5g)');
+  patientRow[14] = '테스트처방다';
   const result = createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901');
-  assert.deepEqual(result.herbs.filter(herb => herb.name.startsWith('��Ȳ')), [{ name: '��Ȳ ���뷮', dailyGrams: 5 }]);
+  assert.deepEqual(result.herbs.filter(herb => herb.name.startsWith('마황')), [{ name: '마황 고용량', dailyGrams: 5 }]);
   assert.equal(result.warnings.length, 1);
-  assert.equal(result.warnings[0], '��Ȳ ���뷮: 2.5g/�� �� 2�� = 5g/���� ���������� �����߽��ϴ�.');
-  const ordinary = createPrescriptionRecipe([header, ephedraPatient('��Ȳ(5g)', '', '�׽�Ʈó���')], ephedraRows, 'chart:901');
-  assert.deepEqual(ordinary.herbs, [{ name: '��Ȳ', dailyGrams: 10 }]);
+  assert.equal(result.warnings[0], '마황 고용량: 2.5g/팩 × 2팩 = 5g/일을 최종량으로 적용했습니다.');
+  const ordinary = createPrescriptionRecipe([header, ephedraPatient('마황(5g)', '', '테스트처방다')], ephedraRows, 'chart:901');
+  assert.deepEqual(ordinary.herbs, [{ name: '마황', dailyGrams: 10 }]);
 });
 
-test('�� per-pack target can introduce catalog ephedra, while �� cannot introduce an absent herb', () => {
-  const result = createPrescriptionRecipe([header, ephedraPatient('��Ȳ ���뷮(2.5g)', '', '�׽�Ʈó�泪')], ephedraRows, 'chart:901');
-  assert.deepEqual(result.herbs, [{ name: '���糪', dailyGrams: 1 }, { name: '��Ȳ ���뷮', dailyGrams: 5 }]);
-  assert.throws(() => createPrescriptionRecipe([header, ephedraPatient('', '��Ȳ(5g)', '�׽�Ʈó�泪')], ephedraRows, 'chart:901'), /���� ó�濡 �����ϴ�/);
+test('가 per-pack target can introduce catalog ephedra, while 감 cannot introduce an absent herb', () => {
+  const result = createPrescriptionRecipe([header, ephedraPatient('마황 고용량(2.5g)', '', '테스트처방나')], ephedraRows, 'chart:901');
+  assert.deepEqual(result.herbs, [{ name: '약재나', dailyGrams: 1 }, { name: '마황 고용량', dailyGrams: 5 }]);
+  assert.throws(() => createPrescriptionRecipe([header, ephedraPatient('', '마황(5g)', '테스트처방나')], ephedraRows, 'chart:901'), /현재 처방에 없습니다/);
 });
 
-test('duplicate ephedra alias directives never merge or apply last-wins across �� and ��', () => {
+test('duplicate ephedra alias directives never merge or apply last-wins across 가 and 감', () => {
   for (const [addition, removal] of [
-    ['��Ȳ(5g), ��Ȳ ���뷮(2.5g)', ''],
-    ['', '��Ȳ(5g), ��Ȳ ���뷮(2.5g)'],
-    ['��Ȳ(5g)', '��Ȳ ���뷮(2.5g)'],
-    ['��Ȳ(5g)', '��Ȳ'],
-    ['��Ȳ(5g), ��Ȳ +2g', ''],
-    ['��Ȳ +2g, ��Ȳ ���뷮(2.5g)', ''],
-    ['', '��Ȳ 1/2, ��Ȳ ���뷮(2.5g)'],
+    ['마황(5g), 마황 고용량(2.5g)', ''],
+    ['', '마황(5g), 마황 고용량(2.5g)'],
+    ['마황(5g)', '마황 고용량(2.5g)'],
+    ['마황(5g)', '마황'],
+    ['마황(5g), 마황 +2g', ''],
+    ['마황 +2g, 마황 고용량(2.5g)', ''],
+    ['', '마황 1/2, 마황 고용량(2.5g)'],
   ]) {
-    assert.throws(() => createPrescriptionRecipe([header, ephedraPatient(addition, removal)], ephedraRows, 'chart:901'), /��Ȳ ����.*�ߺ�/);
+    assert.throws(() => createPrescriptionRecipe([header, ephedraPatient(addition, removal)], ephedraRows, 'chart:901'), /마황 지시.*중복/);
   }
-  const duplicateCatalog = [...ephedraRows, [1, '�׽�Ʈó�氡', '��Ȳ ���뷮', 2]];
-  assert.throws(() => createPrescriptionRecipe([header, ephedraPatient('��Ȳ(5g)')], duplicateCatalog, 'chart:901'), /�ߺ� ���/);
+  const duplicateCatalog = [...ephedraRows, [1, '테스트처방가', '마황 고용량', 2]];
+  assert.throws(() => createPrescriptionRecipe([header, ephedraPatient('마황(5g)')], duplicateCatalog, 'chart:901'), /중복 등록/);
 });
 
 test('malformed, nonpositive or unitless ephedra pack targets block with named errors', () => {
-  for (const input of ['��Ȳ(-5g)', '��Ȳ(0g)', '��Ȳ(5)', '��Ȳ(5mg)', '��Ȳ(2.5.5g)', '��Ȳ(g)', '��Ȳ(+5g)', '��Ȳ(5g) �߰�', '��Ȳ ���뷮(0g)']) {
-    for (const column of ['��', '��']) {
-      const patientRow = ephedraPatient(column === '��' ? input : '', column === '��' ? input : '');
-      assert.throws(() => createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901'), (error: unknown) => error instanceof RecipeError && error.status === 422 && /��Ȳ/.test(error.message));
+  for (const input of ['마황(-5g)', '마황(0g)', '마황(5)', '마황(5mg)', '마황(2.5.5g)', '마황(g)', '마황(+5g)', '마황(5g) 추가', '마황 고용량(0g)']) {
+    for (const column of ['가', '감']) {
+      const patientRow = ephedraPatient(column === '가' ? input : '', column === '감' ? input : '');
+      assert.throws(() => createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901'), (error: unknown) => error instanceof RecipeError && error.status === 422 && /마황/.test(error.message));
     }
   }
 });
 
 test('undosed general herbs in a mixed entry still block and name the offending herb', () => {
-  for (const input of ['�Ĺ�, �ҿ�, ��Ȳ(5g)', '��Ȳ(5g), �Ĺ�', '�Ĺ� 2g, �ҿ�, ��Ȳ ���뷮(2.5g)']) {
-    const expectedHerb = input.startsWith('�Ĺ� 2g') ? '�ҿ�' : '�Ĺ�';
-    assert.throws(() => createPrescriptionRecipe([header, ephedraPatient(input)], ephedraRows, 'chart:901'), (error: unknown) => error instanceof RecipeError && error.message.includes(expectedHerb) && /�뷮�� ���ų�/.test(error.message));
+  for (const input of ['후박, 소엽, 마황(5g)', '마황(5g), 후박', '후박 2g, 소엽, 마황 고용량(2.5g)']) {
+    const expectedHerb = input.startsWith('후박 2g') ? '소엽' : '후박';
+    assert.throws(() => createPrescriptionRecipe([header, ephedraPatient(input)], ephedraRows, 'chart:901'), (error: unknown) => error instanceof RecipeError && error.message.includes(expectedHerb) && /용량이 없거나/.test(error.message));
   }
-  assert.throws(() => createPrescriptionRecipe([header, ephedraPatient('�Ĺ�(2g), ��Ȳ(5g)')], ephedraRows, 'chart:901'), /�Ĺ�/);
+  assert.throws(() => createPrescriptionRecipe([header, ephedraPatient('후박(2g), 마황(5g)')], ephedraRows, 'chart:901'), /후박/);
 });
 
 test('plain additions remain daily and mixed warnings distinguish daily amounts from pack targets', () => {
-  const result = createPrescriptionRecipe([header, ephedraPatient('�Ĺ� 2g, �ҿ� 1g, ��Ȳ(5g)')], ephedraRows, 'chart:901');
-  assert.equal(result.herbs.find(herb => herb.name === '�Ĺ�')?.dailyGrams, 2);
-  assert.equal(result.herbs.find(herb => herb.name === '�ҿ�')?.dailyGrams, 1);
-  assert.equal(result.herbs.find(herb => herb.name === '��Ȳ')?.dailyGrams, 10);
-  assert.deepEqual(result.warnings, ['��Ȳ: 5g/�� �� 2�� = 10g/���� ���������� �����߽��ϴ�.', '�Ϲ� ��: ǥ��� g��ŭ 1�� �뷮�� �߰��߽��ϴ�.']);
-  const plainNew = createPrescriptionRecipe([header, ephedraPatient('��Ȳ 5g', '', '�׽�Ʈó�泪')], ephedraRows, 'chart:901');
-  assert.equal(plainNew.herbs.find(herb => herb.name === '��Ȳ')?.dailyGrams, 5);
-  const plainExtra = createPrescriptionRecipe([header, ephedraPatient('��Ȳ +2g')], ephedraRows, 'chart:901');
-  assert.equal(plainExtra.herbs.find(herb => herb.name === '��Ȳ')?.dailyGrams, 5);
-  assert.throws(() => createPrescriptionRecipe([header, ephedraPatient('��Ȳ 5g')], ephedraRows, 'chart:901'), /�߰������� ����������/);
+  const result = createPrescriptionRecipe([header, ephedraPatient('후박 2g, 소엽 1g, 마황(5g)')], ephedraRows, 'chart:901');
+  assert.equal(result.herbs.find(herb => herb.name === '후박')?.dailyGrams, 2);
+  assert.equal(result.herbs.find(herb => herb.name === '소엽')?.dailyGrams, 1);
+  assert.equal(result.herbs.find(herb => herb.name === '마황')?.dailyGrams, 10);
+  assert.deepEqual(result.warnings, ['마황: 5g/팩 × 2팩 = 10g/일을 최종량으로 적용했습니다.', '일반 가: 표기된 g만큼 1일 용량에 추가했습니다.']);
+  const plainNew = createPrescriptionRecipe([header, ephedraPatient('마황 5g', '', '테스트처방나')], ephedraRows, 'chart:901');
+  assert.equal(plainNew.herbs.find(herb => herb.name === '마황')?.dailyGrams, 5);
+  const plainExtra = createPrescriptionRecipe([header, ephedraPatient('마황 +2g')], ephedraRows, 'chart:901');
+  assert.equal(plainExtra.herbs.find(herb => herb.name === '마황')?.dailyGrams, 5);
+  assert.throws(() => createPrescriptionRecipe([header, ephedraPatient('마황 5g')], ephedraRows, 'chart:901'), /추가량인지 최종량인지/);
 });
 
 test('bare ephedra removal and N/D retention preserve existing behavior with the high-dose alias', () => {
-  const removed = createPrescriptionRecipe([header, ephedraPatient('', '��Ȳ ���뷮')], ephedraRows, 'chart:901');
-  assert.deepEqual(removed.herbs, [{ name: '���簡', dailyGrams: 2 }]);
-  const retained = createPrescriptionRecipe([header, ephedraPatient('', '��Ȳ ���뷮 1/2')], ephedraRows, 'chart:901');
-  assert.equal(retained.herbs.find(herb => herb.name === '��Ȳ')?.dailyGrams, 1.5);
+  const removed = createPrescriptionRecipe([header, ephedraPatient('', '마황 고용량')], ephedraRows, 'chart:901');
+  assert.deepEqual(removed.herbs, [{ name: '약재가', dailyGrams: 2 }]);
+  const retained = createPrescriptionRecipe([header, ephedraPatient('', '마황 고용량 1/2')], ephedraRows, 'chart:901');
+  assert.equal(retained.herbs.find(herb => herb.name === '마황')?.dailyGrams, 1.5);
 });
 
 test('ordinary daily ephedra addition then fraction or full removal retains previous cross-column behavior', () => {
-  const retained = createPrescriptionRecipe([header, ephedraPatient('��Ȳ +2g', '��Ȳ 1/2')], ephedraRows, 'chart:901');
-  assert.deepEqual(retained.herbs, [{ name: '���簡', dailyGrams: 2 }, { name: '��Ȳ', dailyGrams: 2.5 }]);
-  const removed = createPrescriptionRecipe([header, ephedraPatient('��Ȳ +2g', '��Ȳ')], ephedraRows, 'chart:901');
-  assert.deepEqual(removed.herbs, [{ name: '���簡', dailyGrams: 2 }]);
-  for (const [addition, removal] of [['��Ȳ +2g, ��Ȳ ���뷮 +1g', ''], ['', '��Ȳ 1/2, ��Ȳ ���뷮 1/2']]) {
-    assert.throws(() => createPrescriptionRecipe([header, ephedraPatient(addition, removal)], ephedraRows, 'chart:901'), /�ߺ�/);
+  const retained = createPrescriptionRecipe([header, ephedraPatient('마황 +2g', '마황 1/2')], ephedraRows, 'chart:901');
+  assert.deepEqual(retained.herbs, [{ name: '약재가', dailyGrams: 2 }, { name: '마황', dailyGrams: 2.5 }]);
+  const removed = createPrescriptionRecipe([header, ephedraPatient('마황 +2g', '마황')], ephedraRows, 'chart:901');
+  assert.deepEqual(removed.herbs, [{ name: '약재가', dailyGrams: 2 }]);
+  for (const [addition, removal] of [['마황 +2g, 마황 고용량 +1g', ''], ['', '마황 1/2, 마황 고용량 1/2']]) {
+    assert.throws(() => createPrescriptionRecipe([header, ephedraPatient(addition, removal)], ephedraRows, 'chart:901'), /중복/);
   }
 });
 
 test('nested combined modifiers match separate columns and display only once', () => {
-  const patientRow = ephedraPatient('��Ȳ(5g)', '���簡');
-  patientRow[18] = '�׽�Ʈó�氡 (��: ��Ȳ(5g), ��: ���簡)';
+  const patientRow = ephedraPatient('마황(5g)', '약재가');
+  patientRow[18] = '테스트처방가 (가: 마황(5g), 감: 약재가)';
   const result = createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901');
-  assert.deepEqual(result.herbs, [{ name: '��Ȳ', dailyGrams: 10 }]);
+  assert.deepEqual(result.herbs, [{ name: '마황', dailyGrams: 10 }]);
   assert.equal(result.patient.prescription, patientRow[18]);
-  patientRow[18] = '�׽�Ʈó�氡 ������ ��Ȳ��5G���� ������ ���簡��';
+  patientRow[18] = '테스트처방가 （가： 마황（5G）） （감： 약재가）';
   assert.deepEqual(createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901').herbs, result.herbs);
   patientRow[13] = '';
-  assert.deepEqual(createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901').patient.formulas, ['�׽�Ʈó�氡']);
+  assert.deepEqual(createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901').patient.formulas, ['테스트처방가']);
 });
 
 test('nested combined mismatches, unbalanced groups and unsupported instructions remain blocked', () => {
-  const patientRow = ephedraPatient('��Ȳ(5g)');
+  const patientRow = ephedraPatient('마황(5g)');
   for (const combined of [
-    '�׽�Ʈó�氡 (��: ��Ȳ(2.5g))',
-    '�׽�Ʈó�氡 (��: ��Ȳ(5g)) (��: ��Ȳ(5g))',
-    '�׽�Ʈó�氡 (��: ��Ȳ(5g)) �߰� ����',
-    '�׽�Ʈó�氡 (��: ��Ȳ(5g)',
-    '�׽�Ʈó�氡 (��: ��Ȳ(5g)))',
-    '�׽�Ʈó�氡 (����) (��: ��Ȳ(5g))',
+    '테스트처방가 (가: 마황(2.5g))',
+    '테스트처방가 (가: 마황(5g)) (가: 마황(5g))',
+    '테스트처방가 (가: 마황(5g)) 추가 지시',
+    '테스트처방가 (가: 마황(5g)',
+    '테스트처방가 (가: 마황(5g)))',
+    '테스트처방가 (절반) (가: 마황(5g))',
   ]) {
     patientRow[18] = combined;
-    assert.throws(() => createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901'), /ó�� ����/);
+    assert.throws(() => createPrescriptionRecipe([header, patientRow], ephedraRows, 'chart:901'), /처방 조합/);
   }
 });
 
-test('a fourth formula in �� uses the same maximum daily amounts as the three formula columns', () => {
+test('a fourth formula in 가 uses the same maximum daily amounts as the three formula columns', () => {
   const catalog: SheetRows = [...herbRows,
-    [3, '�׽�Ʈó���', '�����', 3],
-    [3, '�׽�Ʈó���', '���簡', 1],
-    [4, '�׽�Ʈó���', '���簡', 7],
-    [4, '�׽�Ʈó���', '���糪', 0.1],
-    [4, '�׽�Ʈó���', '���縶', 2.5],
+    [3, '테스트처방다', '약재라', 3],
+    [3, '테스트처방다', '약재가', 1],
+    [4, '테스트처방라', '약재가', 7],
+    [4, '테스트처방라', '약재나', 0.1],
+    [4, '테스트처방라', '약재마', 2.5],
   ];
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-06', '��');
-  patientRow[14] = '�׽�Ʈó�泪';
-  patientRow[15] = '�׽�Ʈó���';
-  patientRow[16] = '�׽�Ʈó���';
+  const patientRow = row('101', '테스트환자', '2026-11-06', '가');
+  patientRow[14] = '테스트처방나';
+  patientRow[15] = '테스트처방다';
+  patientRow[16] = '테스트처방라';
   const result = createPrescriptionRecipe([header, patientRow], catalog, 'chart:101');
   assert.deepEqual(result.herbs, [
-    { name: '���簡', dailyGrams: 7 }, { name: '���糪', dailyGrams: 0.29 },
-    { name: '�����', dailyGrams: 1.5 }, { name: '�����', dailyGrams: 3 },
-    { name: '���縶', dailyGrams: 2.5 },
+    { name: '약재가', dailyGrams: 7 }, { name: '약재나', dailyGrams: 0.29 },
+    { name: '약재다', dailyGrams: 1.5 }, { name: '약재라', dailyGrams: 3 },
+    { name: '약재마', dailyGrams: 2.5 },
   ]);
-  assert.deepEqual(result.patient.formulas, ['�׽�Ʈó�氡', '�׽�Ʈó�泪', '�׽�Ʈó���']);
-  assert.equal(result.patient.additions, '�׽�Ʈó���');
-  assert.equal(result.herbs.find(herb => herb.name === '���簡')!.dailyGrams * 15, 105);
+  assert.deepEqual(result.patient.formulas, ['테스트처방가', '테스트처방나', '테스트처방다']);
+  assert.equal(result.patient.additions, '테스트처방라');
+  assert.equal(result.herbs.find(herb => herb.name === '약재가')!.dailyGrams * 15, 105);
 });
 
-test('multiple and repeated formulas in �� merge once with the base prescription', () => {
-  const catalog: SheetRows = [...herbRows, [3, '�׽�Ʈó���', '�����', 3]];
+test('multiple and repeated formulas in 가 merge once with the base prescription', () => {
+  const catalog: SheetRows = [...herbRows, [3, '테스트처방다', '약재라', 3]];
   const expected = [
-    { name: '���簡', dailyGrams: 4 }, { name: '���糪', dailyGrams: 0.29 },
-    { name: '�����', dailyGrams: 1.5 }, { name: '�����', dailyGrams: 3 },
+    { name: '약재가', dailyGrams: 4 }, { name: '약재나', dailyGrams: 0.29 },
+    { name: '약재다', dailyGrams: 1.5 }, { name: '약재라', dailyGrams: 3 },
   ];
   for (const additions of [
-    '�׽�Ʈó�泪, �׽�Ʈó���, �׽�Ʈó�氡, �׽�Ʈó�泪',
-    '�׽�Ʈó�泪; �׽�Ʈó���\n�׽�Ʈó�氡',
-    '�׽�Ʈó�泪 + �׽�Ʈó��� + �׽�Ʈó�氡',
-    ' �׽�Ʈ ó�� �� �� �׽�Ʈó��� �� �׽�Ʈó�氡 ',
+    '테스트처방나, 테스트처방다, 테스트처방가, 테스트처방나',
+    '테스트처방나; 테스트처방다\n테스트처방가',
+    '테스트처방나 + 테스트처방다 + 테스트처방가',
+    ' 테스트 처방 나 ＋ 테스트처방다 ＋ 테스트처방가 ',
   ]) {
-    const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-06', '��');
+    const patientRow = row('101', '테스트환자', '2026-11-06', '가');
     patientRow[16] = additions;
     assert.deepEqual(createPrescriptionRecipe([header, patientRow], catalog, 'chart:101').herbs, expected, additions);
   }
@@ -374,55 +374,55 @@ test('multiple and repeated formulas in �� merge once with the base prescrip
 
 test('all added formulas merge before ordinary additions and removals regardless of entry order', () => {
   for (const additions of [
-    '���簡 +1g, �׽�Ʈó�泪, ����� +0.5g',
-    '�׽�Ʈó�泪, ����� +0.5g, ���簡 +1g',
-    '����� 0.5g �߰�, ���簡 1g �߰�, �׽�Ʈó�泪',
+    '약재가 +1g, 테스트처방나, 약재다 +0.5g',
+    '테스트처방나, 약재다 +0.5g, 약재가 +1g',
+    '약재다 0.5g 추가, 약재가 1g 추가, 테스트처방나',
   ]) {
-    const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-06', '��');
+    const patientRow = row('101', '테스트환자', '2026-11-06', '가');
     patientRow[16] = additions;
-    patientRow[17] = '���糪, ���簡 1/2';
+    patientRow[17] = '약재나, 약재가 1/2';
     assert.deepEqual(createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101').herbs, [
-      { name: '���簡', dailyGrams: 2.5 }, { name: '�����', dailyGrams: 2 },
+      { name: '약재가', dailyGrams: 2.5 }, { name: '약재다', dailyGrams: 2 },
     ], additions);
   }
-  const ambiguous = row('101', '�׽�Ʈȯ��', '2026-11-06', '��');
-  ambiguous[16] = '����� 0.5g, �׽�Ʈó�泪';
-  assert.throws(() => createPrescriptionRecipe([header, ambiguous], herbRows, 'chart:101'), /�߰������� ����������/);
+  const ambiguous = row('101', '테스트환자', '2026-11-06', '가');
+  ambiguous[16] = '약재다 0.5g, 테스트처방나';
+  assert.throws(() => createPrescriptionRecipe([header, ambiguous], herbRows, 'chart:101'), /추가량인지 최종량인지/);
 });
 
-test('formula-only �� works without base formula columns, while herb-only or empty records still fail', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-06', '��', '');
-  patientRow[16] = '�׽�Ʈó�泪';
+test('formula-only 가 works without base formula columns, while herb-only or empty records still fail', () => {
+  const patientRow = row('101', '테스트환자', '2026-11-06', '가', '');
+  patientRow[16] = '테스트처방나';
   const result = createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101');
-  assert.deepEqual(result.herbs, [{ name: '���簡', dailyGrams: 4 }, { name: '�����', dailyGrams: 1.5 }]);
+  assert.deepEqual(result.herbs, [{ name: '약재가', dailyGrams: 4 }, { name: '약재다', dailyGrams: 1.5 }]);
   assert.deepEqual(result.patient.formulas, []);
-  for (const additions of ['', '���簡 2g']) {
+  for (const additions of ['', '약재가 2g']) {
     patientRow[16] = additions;
-    assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /ó��/);
+    assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /처방/);
   }
 });
 
 test('added formulas retain catalog quantity and duplicate-row validation', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-06', '��');
-  patientRow[16] = '�׽�Ʈó�泪';
+  const patientRow = row('101', '테스트환자', '2026-11-06', '가');
+  patientRow[16] = '테스트처방나';
   assert.throws(() => createPrescriptionRecipe([header, patientRow], [
-    ...herbRows, [2, '�׽�Ʈó�泪', '���簡', 1],
-  ], 'chart:101'), /�ߺ� ���/);
-  for (const amount of ['', '�� 2', 0, -1]) {
-    const catalog = herbRows.map(source => source[1] === '�׽�Ʈó�泪' && source[2] === '�����'
+    ...herbRows, [2, '테스트처방나', '약재가', 1],
+  ], 'chart:101'), /중복 등록/);
+  for (const amount of ['', '약 2', 0, -1]) {
+    const catalog = herbRows.map(source => source[1] === '테스트처방나' && source[2] === '약재다'
       ? [source[0], source[1], source[2], amount] : source);
-    assert.throws(() => createPrescriptionRecipe([header, patientRow], catalog, 'chart:101'), /�Է�/);
+    assert.throws(() => createPrescriptionRecipe([header, patientRow], catalog, 'chart:101'), /함량/);
   }
   assert.throws(() => createPrescriptionRecipe([header, patientRow], [
-    ...herbRows, [2, '�׽�Ʈó�泪', '', 2],
-  ], 'chart:101'), /������� ���/);
+    ...herbRows, [2, '테스트처방나', '', 2],
+  ], 'chart:101'), /약재명이 비어/);
 });
 
 test('unknown added formulas, partial plus groups and undosed herbs never yield a partial recipe', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-06', '��');
+  const patientRow = row('101', '테스트환자', '2026-11-06', '가');
   for (const additions of [
-    '����ó��', '�׽�Ʈó�泪, ����ó��', '�׽�Ʈó�泪 + ����ó��',
-    '�׽�Ʈó�泪 1/2', '�׽�Ʈó�泪, �����',
+    '없는처방', '테스트처방나, 없는처방', '테스트처방나 + 없는처방',
+    '테스트처방나 1/2', '테스트처방나, 약재다',
   ]) {
     patientRow[16] = additions;
     assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), RecipeError, additions);
@@ -430,31 +430,31 @@ test('unknown added formulas, partial plus groups and undosed herbs never yield 
 });
 
 test('matching added-formula combination notes calculate once and mismatched notes still fail', () => {
-  const patientRow = row('101', '�׽�Ʈȯ��', '2026-11-06', '��');
-  patientRow[16] = '�׽�Ʈó�泪, ���簡 +1g';
-  patientRow[17] = '���糪';
-  patientRow[18] = '�׽�Ʈó�氡 (��: �׽�Ʈó�泪, ���簡 +1g, ��: ���糪)';
+  const patientRow = row('101', '테스트환자', '2026-11-06', '가');
+  patientRow[16] = '테스트처방나, 약재가 +1g';
+  patientRow[17] = '약재나';
+  patientRow[18] = '테스트처방가 (가: 테스트처방나, 약재가 +1g, 감: 약재나)';
   const result = createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101');
-  assert.deepEqual(result.herbs, [{ name: '���簡', dailyGrams: 5 }, { name: '�����', dailyGrams: 1.5 }]);
-  assert.deepEqual(result.patient.formulas, ['�׽�Ʈó�氡']);
+  assert.deepEqual(result.herbs, [{ name: '약재가', dailyGrams: 5 }, { name: '약재다', dailyGrams: 1.5 }]);
+  assert.deepEqual(result.patient.formulas, ['테스트처방가']);
   assert.equal(result.patient.prescription, patientRow[18]);
-  patientRow[18] = '�׽�Ʈó�氡 (��: �׽�Ʈó�氡, ���簡 +1g, ��: ���糪)';
-  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /ó�� ����/);
+  patientRow[18] = '테스트처방가 (가: 테스트처방가, 약재가 +1g, 감: 약재나)';
+  assert.throws(() => createPrescriptionRecipe([header, patientRow], herbRows, 'chart:101'), /처방 조합/);
 });
 
 test('added formula ephedra merges before final pack targets and retains alias duplicate validation', () => {
-  const catalog: SheetRows = [...ephedraRows, [5, '��Ȳ�߰�ó��', '��Ȳ ���뷮', 16]];
-  for (const additions of ['��Ȳ(5g), ��Ȳ�߰�ó��', '��Ȳ�߰�ó��, ��Ȳ(5g)']) {
+  const catalog: SheetRows = [...ephedraRows, [5, '마황추가처방', '마황 고용량', 16]];
+  for (const additions of ['마황(5g), 마황추가처방', '마황추가처방, 마황(5g)']) {
     const result = createPrescriptionRecipe([header, ephedraPatient(additions)], catalog, 'chart:901');
-    assert.deepEqual(result.herbs.filter(herb => herb.name.startsWith('��Ȳ')), [{ name: '��Ȳ', dailyGrams: 10 }]);
+    assert.deepEqual(result.herbs.filter(herb => herb.name.startsWith('마황')), [{ name: '마황', dailyGrams: 10 }]);
   }
   const removedTarget = createPrescriptionRecipe([
-    header, ephedraPatient('��Ȳ�߰�ó��', '��Ȳ ���뷮(2.5g)', '�׽�Ʈó�泪'),
+    header, ephedraPatient('마황추가처방', '마황 고용량(2.5g)', '테스트처방나'),
   ], catalog, 'chart:901');
-  assert.deepEqual(removedTarget.herbs.filter(herb => herb.name.startsWith('��Ȳ')), [{ name: '��Ȳ ���뷮', dailyGrams: 5 }]);
+  assert.deepEqual(removedTarget.herbs.filter(herb => herb.name.startsWith('마황')), [{ name: '마황 고용량', dailyGrams: 5 }]);
   assert.throws(() => createPrescriptionRecipe([
-    header, ephedraPatient('��Ȳ�߰�ó��'),
-  ], [...catalog, [5, '��Ȳ�߰�ó��', '��Ȳ', 2]], 'chart:901'), /�ߺ� ���/);
+    header, ephedraPatient('마황추가처방'),
+  ], [...catalog, [5, '마황추가처방', '마황', 2]], 'chart:901'), /중복 등록/);
 });
 
 
