@@ -17,7 +17,7 @@ export type GuideSuggestions = {
   status: 'ok' | 'no_matches' | 'unavailable', message: string, recommendations: GuideOption[], shortlistNote?: string,
   bookNotice?: string,
 };
-type Model = 'gpt-6-astra' | 'gemini-4-argon';
+type Model = 'gpt-6-astra' | 'gemini-4-carbon';
 
 const normalize = (s: unknown) => String(s ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 const formulaKey = (s: unknown) => normalize(s).replace(/^륙/, '육');

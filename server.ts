@@ -4,7 +4,7 @@ import { recommendPrescriptions } from './prescriptionRecommendations.ts';
 import dotenv from 'dotenv';
 dotenv.config();
 import { requireUser } from './serverSecurity.ts';
-import { FollowUpError, generateFollowUpResponse } from './followUpEngine.ts';
+import { FollowUpError, generateFollowUpResponse, SEARCH_GEMINI_MODEL } from './followUpEngine.ts';
 import { RecipeError, searchPrescriptionPatients, createPrescriptionRecipe } from './prescriptionRecipe.ts';
 import type { SheetRows } from './prescriptionRecipe.ts';
 import express from "express";
@@ -15,11 +15,22 @@ import { GoogleGenAI, Type } from "@google/genai";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+let carbonPreflightPassed = false;
+if (process.env.K_SERVICE && process.env.K_REVISION) {
+  const { runCarbonPreflight } = await import('./carbonPreflight.ts');
+  await runCarbonPreflight();
+  carbonPreflightPassed = true;
+}
 const app = express();
 // AI Studio requires port 3000. Cloud Run provides PORT via env var (usually 8080).
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set('X-Ori-Search-Model', SEARCH_GEMINI_MODEL);
+  if (carbonPreflightPassed) res.set('X-Ori-Carbon-Preflight', 'passed');
+  next();
+});
 app.use('/api', requireUser, express.json({ limit: '50mb' }), express.urlencoded({ limit: '50mb', extended: true }));
 // Parser errors can contain fragments of a chart, a recording or a Google token.
 const bodyError: express.ErrorRequestHandler = (error, _req, res, next) => {
@@ -452,9 +463,9 @@ app.post('/api/prescription-search', async (req,res) => {
     const token = recipeToken(req.body);
     const { query } = req.body;
     // Already-open app tabs may still send the previous model IDs.
-    const model = req.body.model === 'gemini-4-neon' ? 'gemini-4-argon'
+    const model = ['gemini-4-argon', 'gemini-4-neon'].includes(req.body.model) ? 'gemini-4-carbon'
       : req.body.model === 'gpt-6.2-astra' ? 'gpt-6-astra' : req.body.model;
-    if (typeof query !== 'string' || query.length > 60 || !['gpt-6-astra','gemini-4-argon'].includes(model)) {
+    if (typeof query !== 'string' || query.length > 60 || !['gpt-6-astra','gemini-4-carbon'].includes(model)) {
       throw new RecipeError('증상명과 판단 모델을 확인해주세요.',400);
     }
     const [patients, catalog, books] = await Promise.all([

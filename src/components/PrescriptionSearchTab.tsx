@@ -208,7 +208,7 @@ export function PrescriptionSearchTab() {
       </label>
       <label className="min-w-0 text-sm font-bold">판단 모델
         <select className="mt-1 w-full min-w-0 min-h-12 border border-primary/40 rounded px-2 text-base font-normal" disabled={busy} value={model} onChange={e=>{setModel(e.target.value);setResult(null);setError('');}}>
-          <option value="gpt-6-astra">GPT-6 Astra</option><option value="gemini-4-argon">Gemini 4 Argon</option>
+          <option value="gpt-6-astra">GPT-6 Astra</option><option value="gemini-4-carbon">Gemini 4 Carbon</option>
         </select>
       </label>
       <button type="submit" disabled={busy} className="min-h-12 min-w-16 rounded bg-primary text-white font-bold px-3 disabled:opacity-60">{busy?'검색 중…':'검색'}</button>

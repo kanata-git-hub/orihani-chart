@@ -10,7 +10,7 @@ import type { PrivateBookSource } from './privateBookCorpus.ts';
 type Clinic = ReturnType<typeof clinicalEvidence>;
 type Component = ReturnType<typeof componentEvidence>[number];
 type Counts = Component['included'];
-type SearchModel = 'gpt-6-astra' | 'gemini-4-argon';
+type SearchModel = 'gpt-6-astra' | 'gemini-4-carbon';
 type MatchedComparison = { baseGroupId: number, addedGroupId: number };
 type Addition = {
   formulas: string[], when: string, why: string, kind: 'observed' | 'within-larger' | 'hypothesis',
