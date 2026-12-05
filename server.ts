@@ -15,12 +15,6 @@ import { GoogleGenAI, Type } from "@google/genai";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-let carbonPreflightPassed = false;
-if (process.env.K_SERVICE && process.env.K_REVISION) {
-  const { runCarbonPreflight } = await import('./carbonPreflight.ts');
-  await runCarbonPreflight();
-  carbonPreflightPassed = true;
-}
 const app = express();
 // AI Studio requires port 3000. Cloud Run provides PORT via env var (usually 8080).
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
@@ -28,7 +22,6 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 app.disable('x-powered-by');
 app.use((_req, res, next) => {
   res.set('X-Ori-Search-Model', SEARCH_GEMINI_MODEL);
-  if (carbonPreflightPassed) res.set('X-Ori-Carbon-Preflight', 'passed');
   next();
 });
 app.use('/api', requireUser, express.json({ limit: '50mb' }), express.urlencoded({ limit: '50mb', extended: true }));
