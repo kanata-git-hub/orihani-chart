@@ -4,6 +4,7 @@ import { authFetch } from '../authFetch';
 import { useAuth } from '../contexts/AuthContext';
 import { usePrescriptionRecipeDraft } from '../hooks/usePrescriptionRecipeDraft';
 import { getRecipeDoseBand } from '../recipeDoseBands';
+import { getRecipeWaterMl, recipeContainsDeerAntler } from '../recipeWater';
 import type { PrescriptionPatient, RecipeDraft } from '../recipeDraftStorage';
 
 const grams = (amount: number) => new Intl.NumberFormat('ko-KR', {
@@ -145,6 +146,7 @@ export const PrescriptionRecipeTab: React.FC = () => {
   };
 
   const totalDaily = recipe?.herbs.reduce((total, herb) => total + herb.dailyGrams, 0) || 0;
+  const hasDeerAntler = recipeContainsDeerAntler(recipe?.herbs || []);
   const inputClass = 'w-full min-w-0 border border-primary/40 bg-bg-input p-3 text-base leading-6 focus:outline-none focus:ring-2 focus:ring-accent';
 
   return (
@@ -245,7 +247,10 @@ export const PrescriptionRecipeTab: React.FC = () => {
           <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-2 py-2 sm:px-3 marker:content-none [&::-webkit-details-marker]:hidden">
             <ChevronDown size={21} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
             <span className="text-lg font-bold">1일 기준 약재량</span>
-            <span className="ml-auto text-base">총 <strong className="tabular-nums">{grams(totalDaily)}g</strong></span>
+            <span className="ml-auto flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1 text-base">
+              <span className="whitespace-nowrap">물 <strong className="tabular-nums">{grams(getRecipeWaterMl(1, totalDaily, hasDeerAntler))}mL</strong></span>
+              <span className="whitespace-nowrap">총 <strong className="tabular-nums">{grams(totalDaily)}g</strong></span>
+            </span>
           </summary>
           <div className="border-t border-primary/15 p-2 sm:p-3">
             <p className="mb-2 font-bold">{recipe.herbs.length}종 · 총 {grams(totalDaily)}g</p>
@@ -267,7 +272,10 @@ export const PrescriptionRecipeTab: React.FC = () => {
             <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-2 py-2 sm:px-3 marker:content-none [&::-webkit-details-marker]:hidden">
               <ChevronDown size={21} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
               <span className="text-lg font-bold">{days}일치</span>
-              <span className="ml-auto text-base">총 <strong className="tabular-nums">{grams(totalDaily * days)}g</strong></span>
+              <span className="ml-auto flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1 text-base">
+                <span className="whitespace-nowrap">물 <strong className="tabular-nums">{grams(getRecipeWaterMl(days, totalDaily * days, hasDeerAntler))}mL</strong></span>
+                <span className="whitespace-nowrap">총 <strong className="tabular-nums">{grams(totalDaily * days)}g</strong></span>
+              </span>
             </summary>
             <div className="border-t border-primary/15 p-2 sm:p-3">
               <p className="mb-2 text-sm text-primary/75">각 약재의 1일 용량 × {days}일</p>

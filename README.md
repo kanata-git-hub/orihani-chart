@@ -37,7 +37,12 @@ Payment date takes precedence, with delivery date and sheet row as fallbacks.
 
 Each recipe request reads the latest patient row and the current herb catalog
 again. Formula duplicates use the larger daily amount. The daily, 7-, 15- and
-30-day herb panels start collapsed, with their total grams visible. Unknown formulas, missing quantities or
+30-day herb panels start collapsed, with their total grams visible. Each header shows
+the required water immediately before total grams, in mL rounded up to 500 mL:
+`CEILING((days * 2 + 2) * 100 + (hasDeerAntler ? 3 : 2) * 800 + 2 * totalGrams, 500)`.
+Antler is detected from the final ingredient list after additions/removals (names
+containing `녹용`, including grade labels); `녹각` and `녹각교` do not count. Water
+uses that panel's total grams at the same six-decimal precision as the display. Unknown formulas, missing quantities or
 ambiguous modifications produce an error instead of an incomplete recipe. This
 read-only lookup does not call an AI provider or write patient data to the sheet.
 The compact herb grid uses three columns on phones and up to eight on desktops.
