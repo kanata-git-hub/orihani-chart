@@ -51,27 +51,55 @@ test('synthesis requests use the selected models and send their structured respo
   let sent: any;
   try {
     globalThis.fetch = async (url, init) => {
-      assert.match(String(url instanceof Request ? url.url : url), /gemini-4-argon:generateContent/);
+      assert.match(String(url instanceof Request ? url.url : url), /gemini-4-carbon:generateContent/);
       sent = JSON.parse(init?.body ? String(init.body) : await (url as Request).text());
-      return reply({candidates:[{content:{role:'model',parts:[{text:'{"recommendations":[]}'}]},finishReason:'STOP'}]});
+      return reply({modelVersion:'gemini-4-carbon',candidates:[{content:{role:'model',parts:[{text:'{"recommendations":[]}'}]},finishReason:'STOP'}]});
     };
-    await generateFollowUpResponse(prompt, 'gemini', {...opts, exactSearchModel:'gemini-4-argon'});
+    await generateFollowUpResponse(prompt, 'gemini', {...opts, exactSearchModel:'gemini-4-carbon'});
   } finally { globalThis.fetch = originalFetch; }
   assert.equal(sent.generationConfig.responseMimeType, 'application/json');
   assert.deepEqual(sent.generationConfig.thinkingConfig, {thinkingLevel: 'MEDIUM'});
+  assert.equal(sent.generationConfig.maxOutputTokens, 32768);
   assert.deepEqual(sent.generationConfig.responseJsonSchema, prescriptionSynthesisSchema);
 });
 
-test('Argon preserves medium thinking without a structured response schema', async t => {
+test('Carbon preserves medium thinking without a structured response schema', async t => {
   let sent: any;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    assert.match(String(url instanceof Request ? url.url : url), /gemini-4-argon:generateContent/);
+    assert.match(String(url instanceof Request ? url.url : url), /gemini-4-carbon:generateContent/);
     sent = JSON.parse(init?.body ? String(init.body) : await (url as Request).text());
-    return reply({candidates:[{content:{role:'model',parts:[{text:'synthetic'}]},finishReason:'STOP'}]});
+    return reply({modelVersion:'gemini-4-carbon-001',candidates:[{content:{role:'model',parts:[{thought:true,text:'hidden'},{text:'synthetic'}]},finishReason:'STOP'}]});
   });
-  const result = await generateFollowUpResponse(prompt, 'gemini', {env, exactSearchModel:'gemini-4-argon'});
-  assert.equal(result.model, 'gemini-4-argon');
-  assert.deepEqual(sent.generationConfig, {thinkingConfig: {thinkingLevel: 'MEDIUM'}});
+  const result = await generateFollowUpResponse(prompt, 'gemini', {env, exactSearchModel:'gemini-4-carbon'});
+  assert.equal(result.model, 'gemini-4-carbon');
+  assert.equal(result.text, 'synthetic');
+  assert.deepEqual(sent.generationConfig, {thinkingConfig: {thinkingLevel: 'MEDIUM'}, maxOutputTokens: 32768});
+});
+
+test('Carbon rejects incomplete, wrong-model, missing-version, empty and thought-only output', async t => {
+  let raw: any;
+  t.mock.method(globalThis, 'fetch', async () => reply(raw));
+  const candidate = {finishReason:'STOP',content:{role:'model',parts:[{text:'visible'}]}};
+  for (const [response, message] of [
+    [{modelVersion:'gemini-4-carbon',candidates:[{...candidate,finishReason:'MAX_TOKENS'}]},'INCOMPLETE_AI_RESPONSE'],
+    ...['gemini-4-argon','gemini-4-neon','gemini-4-carboncopy',undefined].map(modelVersion => [{modelVersion,candidates:[candidate]},'UNEXPECTED_AI_MODEL']),
+    [{modelVersion:'gemini-4-carbon',candidates:[{...candidate,content:{parts:[{text:'  '}]}}]},'EMPTY_AI_RESPONSE'],
+    [{modelVersion:'gemini-4-carbon',candidates:[{...candidate,content:{parts:[{thought:true,text:'hidden'}]}}]},'EMPTY_AI_RESPONSE'],
+    [{modelVersion:'gemini-4-carbon',candidates:[candidate],promptFeedback:{blockReason:'SAFETY'}},'INCOMPLETE_AI_RESPONSE'],
+  ] as const) {
+    raw = response;
+    await assert.rejects(generateFollowUpResponse(prompt, 'gemini', {env,exactSearchModel:'gemini-4-carbon'}),{message});
+  }
+});
+
+test('Carbon honors cancellation before a paid request and uses a 240-second deadline', async t => {
+  const controller = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', ms => { assert.equal(ms, 240_000); return controller.signal; });
+  const cancelled = new AbortController(); cancelled.abort();
+  let calls = 0;
+  await assert.rejects(generateFollowUpResponse(prompt,'gemini',{env,exactSearchModel:'gemini-4-carbon',signal:cancelled.signal,
+    geminiGenerate:async()=>{calls++;return 'unexpected';}}),{message:'ANALYSIS_CANCELLED'});
+  assert.equal(calls,0);
 });
 
 test('Gemini retains rate-limit retry and fallback within Gemini', async () => {

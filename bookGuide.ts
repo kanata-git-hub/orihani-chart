@@ -6,7 +6,7 @@ export type BookCorpus = { pages: BookPage[] };
 export type BookReference = {pageId: string, book: string, section: string, page: number, excerpt: string};
 export type GuideEvidenceKind = 'book_direct' | 'book_pattern' | 'monograph';
 
-type Model = 'gpt-6-astra' | 'gemini-4-argon';
+type Model = 'gpt-6-astra' | 'gemini-4-carbon';
 const textType = {type: 'string'};
 const normalize = (s: string) => s.normalize('NFKC').replace(/\s+/gu, '').toLowerCase();
 const oneLine = (s: string) => s.replace(/\s+/gu, ' ').trim();

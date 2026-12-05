@@ -84,9 +84,9 @@ test('authenticated search returns independent, source-linked rankings with the 
       return Response.json({values: catalog});
     }
     const openai = url.includes('api.openai.com');
-    assert.ok(openai || url.includes('gemini-4-argon'));
+    assert.ok(openai || url.includes('gemini-4-carbon'));
     const body = JSON.parse(init.body ?? await resource.text());
-    const model = openai ? body.model : 'gemini-4-argon';
+    const model = openai ? body.model : 'gemini-4-carbon';
     if (openai) {
       assert.equal(body.store, false);
       assert.equal(body.model, 'gpt-6-astra');
@@ -127,13 +127,13 @@ test('authenticated search returns independent, source-linked rankings with the 
   });
   assert.equal((await search('gpt-6-astra', '소화불량', false)).status, 401);
   assert.equal((await search('unknown-model', '소화불량')).status, 400);
-  for (const model of ['gpt-6-astra', 'gemini-4-argon', 'gpt-6.2-astra', 'gemini-4-neon']) {
+  for (const model of ['gpt-6-astra', 'gemini-4-carbon', 'gemini-4-argon', 'gpt-6.2-astra', 'gemini-4-neon']) {
     calls.length = 0;
     const response = await search(model, '소화불량');
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const result = await response.json();
-    const expectedModel = model === 'gemini-4-neon' ? 'gemini-4-argon'
+    const expectedModel = ['gemini-4-argon', 'gemini-4-neon'].includes(model) ? 'gemini-4-carbon'
       : model === 'gpt-6.2-astra' ? 'gpt-6-astra' : model;
     assert.deepEqual(calls.sort(), [[expectedModel, 'clinic'], [expectedModel, 'guide']]);
     assert.equal(result.model, expectedModel);

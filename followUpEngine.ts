@@ -2,6 +2,7 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 export type FollowUpEngine = 'gemini' | 'gpt-astra';
 export const ASTRA_MODEL = 'gpt-6-astra';
+export const SEARCH_GEMINI_MODEL = 'gemini-4-carbon';
 const GEMINI_MODELS = ['gemini-3.1-pro-preview', 'gemini-3.6-flash'];
 
 export class FollowUpError extends Error {
@@ -18,7 +19,7 @@ interface Dependencies {
   geminiGenerate?: (model: string, prompt: string, key: string) => Promise<string>;
   wait?: (milliseconds: number) => Promise<void>;
   signal?: AbortSignal;
-  exactSearchModel?: 'gpt-6-astra' | 'gemini-4-argon';
+  exactSearchModel?: 'gpt-6-astra' | 'gemini-4-carbon';
   responseSchema?: Record<string, unknown>;
 }
 
@@ -70,26 +71,47 @@ export async function generateFollowUpResponse(prompt: unknown, requestedEngine?
 
   const key = env.GEMINI_API_KEY;
   if (!key) throw new FollowUpError('GEMINI_NOT_CONFIGURED', 503);
+  // One deadline covers the selected-model request, including any rate-limit retry.
+  const carbonTimeout = deps.exactSearchModel === SEARCH_GEMINI_MODEL ? AbortSignal.timeout(240_000) : undefined;
+  const carbonSignal = carbonTimeout && (deps.signal ? AbortSignal.any([deps.signal, carbonTimeout]) : carbonTimeout);
   const generate = deps.geminiGenerate ?? (async (model: string, input: string, apiKey: string) => {
     const response = await new GoogleGenAI({ apiKey }).models.generateContent({
       model, contents: [{ role: 'user', parts: [{ text: input }] }],
-      ...((deps.responseSchema || model === 'gemini-4-argon') && { config: {
+      ...((deps.responseSchema || model === SEARCH_GEMINI_MODEL) && { config: {
         ...(deps.responseSchema && { responseMimeType: 'application/json', responseJsonSchema: deps.responseSchema }),
         // Keep the existing medium reasoning behavior for prescription search.
-        ...(model === 'gemini-4-argon' && { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }),
+        ...(model === SEARCH_GEMINI_MODEL && { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+          maxOutputTokens: 32768, abortSignal: carbonSignal, httpOptions: { timeout: 240_000 } }),
       } }),
     });
+    if (model === SEARCH_GEMINI_MODEL) {
+      const candidate = response.candidates?.[0];
+      if (typeof response.modelVersion !== 'string' || !/^gemini-4-carbon(?:-[\w.-]+)?$/.test(response.modelVersion)) {
+        throw new FollowUpError('UNEXPECTED_AI_MODEL');
+      }
+      if (response.promptFeedback?.blockReason || candidate?.finishReason !== 'STOP') {
+        throw new FollowUpError('INCOMPLETE_AI_RESPONSE');
+      }
+      const text = candidate.content?.parts?.filter(part => !part.thought && typeof part.text === 'string')
+        .map(part => part.text).join('\n').trim();
+      if (!text) throw new FollowUpError('EMPTY_AI_RESPONSE');
+      return text;
+    }
     return response.text ?? '';
   });
   const wait = deps.wait ?? (async (milliseconds: number) => { await new Promise(resolve => setTimeout(resolve, milliseconds)); });
   let lastRateLimit = false;
-  for (const model of deps.exactSearchModel === 'gemini-4-argon' ? [deps.exactSearchModel] : GEMINI_MODELS) {
+  for (const model of deps.exactSearchModel === 'gemini-4-carbon' ? [deps.exactSearchModel] : GEMINI_MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        if (carbonSignal?.aborted) throw new FollowUpError('ANALYSIS_CANCELLED', 504);
         const text = await generate(model, prompt, key);
         if (!text.trim()) throw new FollowUpError('EMPTY_AI_RESPONSE');
         return { text, engine, model };
       } catch (error: any) {
+        if (carbonTimeout?.aborted) throw new FollowUpError('ANALYSIS_TIMEOUT', 504);
+        if (deps.signal?.aborted && carbonTimeout) throw new FollowUpError('ANALYSIS_CANCELLED', 504);
+        if (model === SEARCH_GEMINI_MODEL && error instanceof FollowUpError) throw error;
         lastRateLimit = error?.status === 429 || /429|quota|rate limit/i.test(error?.message ?? '');
         if (lastRateLimit && attempt === 0) { await wait(2000); continue; }
         break;

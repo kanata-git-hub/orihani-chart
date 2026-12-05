@@ -17,11 +17,11 @@ const row = (rx: string, grade = '좋음', addition = '', combined = '') =>
   ['비공개성함', '다른 증상', rx, '', addition, combined, grade, '비공개장소와 연락처'];
 const option = (ids: number[]) => ({ids, reason: '검색 증상과 맞습니다.', indications: '동반 증상을 확인하세요.', combinationRationale: ids.length === 2 ? '각각 다른 증상에 쓰는 조건입니다.' : ''});
 const recommendFromGuide = (rows: SheetRows, catalog: SheetRows, targets: string[], entries: GuideEntry[],
-  model: 'gpt-6-astra' | 'gemini-4-argon', generate: typeof generateFollowUpResponse) =>
+  model: 'gpt-6-astra' | 'gemini-4-carbon', generate: typeof generateFollowUpResponse) =>
   recommendWithHistory(guideUseHistory(rows, catalog, entries), targets, entries, model, generate);
 const generateMock = (options: unknown[], check?: (prompt:string) => void): typeof generateFollowUpResponse =>
   async (prompt, engine, config) => {
-    assert.equal(config.exactSearchModel, engine === 'gpt-astra' ? 'gpt-6-astra' : 'gemini-4-argon');
+    assert.equal(config.exactSearchModel, engine === 'gpt-astra' ? 'gpt-6-astra' : 'gemini-4-carbon');
     assert.ok(config.responseSchema);
     check?.(String(prompt));
     return {text: JSON.stringify({options}), engine: 'gemini', model: String(config.exactSearchModel)};
@@ -47,7 +47,7 @@ test('dispensed records across all symptoms count, including unclear outcomes, n
 
 test('returns independently ranked source-anchored singles/new combinations even with no evaluated target-specific records', async () => {
   const rows = [header, row('라탕','종결'), row('나처방','미정'), row('육가탕','')];
-  for (const model of ['gpt-6-astra', 'gemini-4-argon'] as const) {
+  for (const model of ['gpt-6-astra', 'gemini-4-carbon'] as const) {
     const result = await recommendFromGuide(rows, catalog, ['피로'], entries, model,
       generateMock([option([4]),option([4,2]),option([1])], prompt => {
         assert.doesNotMatch(prompt, /비공개성함|다른 증상|비공개장소|연락처/);
@@ -78,14 +78,14 @@ test('collapsed conditions quote the selected product, fall back on unsupported 
 
 test('shortening the guide preview cannot turn a negated condition into a positive cue', async () => {
   const products = [{...entries[0], indication: '다른 용도. 체력이 중간이고 심하게 쇠약하지 않은 사람의 증상.'}];
-  const result = await recommendFromGuide([header], catalog, ['피로'], products, 'gemini-4-argon',
+  const result = await recommendFromGuide([header], catalog, ['피로'], products, 'gemini-4-carbon',
     generateMock([{...option([1]), conditionPhrases: ['심하게 쇠약']}]));
   assert.equal(result.recommendations[0].conditionSummary, '체력이 중간이고 심하게 쇠약하지 않은 사람의 증상.');
 });
 
 test('rejects previously co-used pairs even from larger groups and repeated fixed-product alternatives', async () => {
   const rows = [header, row('라탕 + 다탕 + 마탕')];
-  const result = await recommendFromGuide(rows, catalog, ['피로'], entries, 'gemini-4-argon',
+  const result = await recommendFromGuide(rows, catalog, ['피로'], entries, 'gemini-4-carbon',
     generateMock([option([3,5]),option([6]),option([1,2])]));
   assert.deepEqual(result.recommendations.map(r => r.formula), ['가나합방']);
 });
@@ -115,7 +115,7 @@ const bookOption = {...option([1]), conditionPhrases:[], conditionSummary:'작�
     {pageId:'p11', quote:'작업 불편은 특성 가를 확인해 구분한다.'},
     {pageId:'p23', quote:'특성 가가 함께 확인될 때 육가탕을 검토한다.'},
   ]};
-const bookMock = (options:unknown[], model:'gpt-6-astra'|'gemini-4-argon'): typeof generateFollowUpResponse =>
+const bookMock = (options:unknown[], model:'gpt-6-astra'|'gemini-4-carbon'): typeof generateFollowUpResponse =>
   async (prompt,engine,config) => {
     assert.equal(config.exactSearchModel, model);
     assert.equal(engine, model === 'gpt-6-astra' ? 'gpt-astra' : 'gemini');
@@ -131,7 +131,7 @@ const bookMock = (options:unknown[], model:'gpt-6-astra'|'gemini-4-argon'): type
 
 test('selected provider uses page topics to interpret paraphrases and returns verified conditional links from two passages', async () => {
   const history = guideUseHistory([header,row('나탕')],catalog,entries);
-  for (const model of ['gemini-4-argon','gpt-6-astra'] as const) {
+  for (const model of ['gemini-4-carbon','gpt-6-astra'] as const) {
     const result = await recommendWithHistory(history,['하루 종일 일하면 이상해요'],entries,model,bookMock([bookOption],model),books);
     assert.equal(result.status,'ok');
     const candidate = result.recommendations[0];
@@ -152,8 +152,8 @@ test('a book citation must be retrievable verbatim and identify each formula, no
     {...bookOption,ids:[1,2]},
   ];
   for (const candidate of invalid) {
-    const result = await recommendWithHistory(guideUseHistory([header],catalog,extended),['작업 불편'],extended,'gemini-4-argon',
-      bookMock([candidate],'gemini-4-argon'),augmented);
+    const result = await recommendWithHistory(guideUseHistory([header],catalog,extended),['작업 불편'],extended,'gemini-4-carbon',
+      bookMock([candidate],'gemini-4-carbon'),augmented);
     assert.equal(result.status,'unavailable');
     assert.deepEqual(result.recommendations,[]);
   }
@@ -161,8 +161,8 @@ test('a book citation must be retrievable verbatim and identify each formula, no
 
 test('grounded but already-used book candidate is distinguished from lack of supporting passages', async () => {
   const history = guideUseHistory([header,row('육가탕')],catalog,entries);
-  const ask = (options: unknown[]) => recommendWithHistory(history,['작업 불편'],entries,'gemini-4-argon',
-    bookMock(options,'gemini-4-argon'),books);
+  const ask = (options: unknown[]) => recommendWithHistory(history,['작업 불편'],entries,'gemini-4-carbon',
+    bookMock(options,'gemini-4-carbon'),books);
   assert.match((await ask([bookOption])).message,/사용 이력과 겹쳐/);
   assert.match((await ask([])).message,/근거를 찾지 못/);
 });
@@ -177,9 +177,9 @@ test('bounded semantic lookup can reach a chapter outside its first pass and inc
     const {index} = JSON.parse(String(prompt).split('\n').at(-1)!);
     assert.ok(index.length <= 30);
     assert.ok(index.every((row: string[]) => row[0] !== 'P439'));
-    return {text:JSON.stringify({pageIds:[],searchTerms:['전문 표현']}),engine:String(engine),model:'gemini-4-argon'};
+    return {text:JSON.stringify({pageIds:[],searchTerms:['전문 표현']}),engine:String(engine),model:'gemini-4-carbon'};
   };
-  const selected = await selectBookPages({pages},['모델이 풀어쓸 일상적인 문장'],'gemini-4-argon',generate);
+  const selected = await selectBookPages({pages},['모델이 풀어쓸 일상적인 문장'],'gemini-4-carbon',generate);
   assert.equal(selected[0].id,'P439');
   assert.ok(selected.some(page => page.id === 'P440'));
   assert.ok(selected.length <= 18);

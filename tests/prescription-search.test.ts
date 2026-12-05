@@ -60,7 +60,7 @@ function synthesisExample() {
 
 test('both selected models can infer a recurring base over a more frequent exact regimen with auditable, conditional add-ons', async () => {
   const {clinic,choice} = synthesisExample();
-  for (const model of ['gpt-6-astra','gemini-4-argon'] as const) {
+  for (const model of ['gpt-6-astra','gemini-4-carbon'] as const) {
     const result = await recommendPrescriptions(clinic,'소화불량',model,async(prompt,engine,options)=>{
       assert.equal(options.exactSearchModel,model);
       assert.equal(engine,model==='gpt-6-astra' ? 'gpt-astra' : 'gemini');
@@ -110,8 +110,8 @@ test('combining two separately supported formulas is labeled a hypothesis; mixin
     groupIds:[groupId('기본탕','보조탕'),groupId('빈용탕','비교탕')],
   };
   for (const additions of [[hypothetical],[]]) {
-    const result=await recommendPrescriptions(clinic,'소화불량','gemini-4-argon',async()=>({
-      text:JSON.stringify({recommendations:[{...choice,additions}]}),model:'gemini-4-argon',engine:'gemini',
+    const result=await recommendPrescriptions(clinic,'소화불량','gemini-4-carbon',async()=>({
+      text:JSON.stringify({recommendations:[{...choice,additions}]}),model:'gemini-4-carbon',engine:'gemini',
     }));
     assert.equal(result.status,'synthesized');
     const partners=result.recommendations[0].additions;
@@ -136,9 +136,9 @@ test('rank summaries use the chosen evidence basis and verified row counts; a sh
     assert.equal(result.shortlistNote,note);
   }
   const limited=summarize(sample('좋음',''),sample('좋음',''));
-  const result=await recommendPrescriptions(limited,'피로','gemini-4-argon',async()=>({
+  const result=await recommendPrescriptions(limited,'피로','gemini-4-carbon',async()=>({
     text:JSON.stringify({recommendations:[{...choice,baseId:1,groupIds:[1],rankBasis:'solo',additions:[]}],shortlistNote:''}),
-    model:'gemini-4-argon',engine:'gemini',
+    model:'gemini-4-carbon',engine:'gemini',
   }));
   assert.equal(result.recommendations[0].headline,'무가감 단독 2건 중 2건 좋음');
   assert.equal(result.recommendations[0].study.targetImproved,0);
@@ -197,7 +197,7 @@ test('bad references, duplicate bases, unreadable answers and outages never beco
 test('no positive eligible record leaves evidence available without inventing an inference',async()=>{
   let calls=0;
   for (const clinic of [summarize(),summarize(sample('나쁨','피로 호전됨'),sample('보통',''),sample('미정',''),sample('',''))]) {
-    const result=await recommendPrescriptions(clinic,'피로','gemini-4-argon',async()=>{calls++;throw Error('unexpected');});
+    const result=await recommendPrescriptions(clinic,'피로','gemini-4-carbon',async()=>{calls++;throw Error('unexpected');});
     assert.equal(result.status,'insufficient');
     assert.deepEqual(result.recommendations,[]);
   }
@@ -233,9 +233,9 @@ test('explicit target improvement in neutral feedback can support a base while t
   assert.equal(calls,1);
   const unrelatedBaseId=componentEvidence(clinic).findIndex(item=>item.formula==='나처방')+1;
   const unrelatedGroupId=clinic.groups.findIndex(group=>group.formula==='나처방')+1;
-  const badCitation=await recommendPrescriptions(clinic,'소화불량','gemini-4-argon',async()=>({
+  const badCitation=await recommendPrescriptions(clinic,'소화불량','gemini-4-carbon',async()=>({
     text:JSON.stringify({recommendations:[{...choice,baseId:unrelatedBaseId,groupIds:[unrelatedGroupId]}]}),
-    model:'gemini-4-argon',engine:'gemini',
+    model:'gemini-4-carbon',engine:'gemini',
   }));
   assert.equal(badCitation.status,'model-unavailable');
   assert.deepEqual(badCitation.recommendations,[]);
@@ -329,7 +329,7 @@ test('requested models are used exclusively',async()=>{
   calls.push(JSON.parse(String(init?.body)).model);
   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'ok'}]}]});
  }});
- await assert.rejects(generateFollowUpResponse('synthetic','gemini',{env:{GEMINI_API_KEY:'test'},exactSearchModel:'gemini-4-argon',geminiGenerate:async m=>{calls.push(m);throw Error('unavailable');}}));
- assert.deepEqual(calls,['gpt-6-astra','gemini-4-argon']);
+ await assert.rejects(generateFollowUpResponse('synthetic','gemini',{env:{GEMINI_API_KEY:'test'},exactSearchModel:'gemini-4-carbon',geminiGenerate:async m=>{calls.push(m);throw Error('unavailable');}}));
+ assert.deepEqual(calls,['gpt-6-astra','gemini-4-carbon']);
 });
 
