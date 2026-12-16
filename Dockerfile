@@ -4,7 +4,11 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+# Apply the model-only diff to the build copy. Fail on mismatched context.
+RUN apk add --no-cache patch \
+    && patch --batch --forward --fuzz=0 -p1 < first-chart.patch \
+    && npm run lint \
+    && npm run build
 
 # production environment
 FROM node:22-alpine
@@ -29,5 +33,4 @@ COPY --from=build /app/clinicPrescriptionGuidance.ts ./clinicPrescriptionGuidanc
 ENV NODE_ENV=production
 
 EXPOSE 8080
-COPY --from=build /app/oriSynthetic.mjs ./oriSynthetic.mjs
-CMD ["node","--import","./oriSynthetic.mjs","--max-old-space-size=256","--experimental-strip-types","server.ts"]
+CMD ["npm", "run", "start"]
