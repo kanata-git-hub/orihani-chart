@@ -18,14 +18,17 @@ async function startServer(withKey) {
     globalThis.fetch = async (url, options) => {
       const target = String(url instanceof Request ? url.url : url);
       if (target.includes('identitytoolkit.googleapis.com')) {
-        return reply({users:[{localId:'synthetic-user', email:'kanata840@gmail.com', emailVerified:true}]});
+        return reply({users:[{localId:'synthetic-user', email:'followup@example.invalid', emailVerified:true}]});
+      }
+      if (target.includes('firestore.googleapis.com') && target.includes('/users/')) {
+        return reply({fields:{role:{stringValue:'user'}}});
       }
       if (target === 'https://api.openai.com/v1/responses') {
         const input = JSON.parse(options.body);
-        assert.equal(input.model, 'gpt-6-astra');
+        assert.equal(input.model, 'gpt-6.3-astra');
         if (input.input === 'incomplete') return reply({status:'incomplete', output:[]});
         if (input.input === 'rate-limit') return reply({error:'redacted'},429);
-        return reply({status:'completed', model:'gpt-6-astra', output:[{type:'message',content:[{type:'output_text',text:generated}]}]});
+        return reply({status:'completed', model:'gpt-6.3-astra', output:[{type:'message',content:[{type:'output_text',text:generated}]}]});
       }
       if (target.startsWith('https://generativelanguage.googleapis.com/')) {
         return reply({candidates:[{content:{role:'model',parts:[{text:generated}]},finishReason:'STOP'}]});
@@ -73,7 +76,7 @@ test('real follow-up endpoint keeps authentication, engine metadata and herb pro
       assert.equal(response.status,200);
       const result = await response.json();
       assert.equal(result.engine,engine || 'gemini');
-      assert.equal(result.model,engine==='gpt-astra' ? 'gpt-6-astra' : 'gemini-3.1-pro-preview');
+      assert.equal(result.model,engine==='gpt-astra' ? 'gpt-6.3-astra' : 'gemini-4-neon');
       assert.match(result.text,/이전 처방 코멘트/);
       assert.match(result.text,/감별 진단 및 추천 처방/);
       assert.match(result.text,/테스트약재/);

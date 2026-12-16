@@ -11,6 +11,7 @@ const completed = (extra: object = {}) => ({ status: 'completed', model: ASTRA_M
 const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
 test('Astra uses the fixed model and original prompt through the server-only Responses API', async () => {
+  assert.equal(ASTRA_MODEL, 'gpt-6.3-astra');
   let calls = 0;
   const result = await generateFollowUpResponse(prompt, 'gpt-astra', { env,
     geminiGenerate: async () => { throw Error('must not fall back'); },
@@ -34,19 +35,35 @@ test('legacy requests default to Gemini and retain its model and prompt', async 
   const result = await generateFollowUpResponse(prompt, undefined, { env, geminiGenerate: async (model, input, key) => {
     calls.push(model); assert.equal(input, prompt); assert.equal(key, env.GEMINI_API_KEY); return '기존 분석';
   }});
-  assert.deepEqual(calls, ['gemini-3.1-pro-preview']);
+  assert.deepEqual(calls, ['gemini-4-neon']);
   assert.equal(result.engine, 'gemini');
+});
+
+test('Gemini re-evaluation sends the configured thinking levels in fallback order', async t => {
+  const calls: Array<[string, string | undefined]> = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const target = String(url instanceof Request ? url.url : url);
+    const model = target.split('/models/')[1].split(':')[0];
+    const body = JSON.parse(init?.body ? String(init.body) : await (url as Request).text());
+    calls.push([model, body.generationConfig?.thinkingConfig?.thinkingLevel]);
+    return reply({modelVersion: model, candidates: [{finishReason: 'STOP',
+      content: {role: 'model', parts: [{text: calls.length === 1 ? '' : 'synthetic'}]}}]});
+  });
+  const result = await generateFollowUpResponse(prompt, 'gemini', {env});
+  assert.deepEqual(calls, [['gemini-4-neon', 'MEDIUM'], ['gemini-4-hydrogen', 'LOW']]);
+  assert.equal(result.model, 'gemini-4-hydrogen');
 });
 
 test('synthesis requests use the selected models and send their structured response contract', async () => {
   const opts = {env, responseSchema: prescriptionSynthesisSchema};
-  await generateFollowUpResponse(prompt, 'gpt-astra', { ...opts, exactSearchModel:'gpt-6-astra', request: async (_, init) => {
+  const astra = await generateFollowUpResponse(prompt, 'gpt-astra', { ...opts, exactSearchModel:'gpt-6-astra', request: async (_, init) => {
     const body = JSON.parse(String(init?.body));
-    assert.equal(body.model, 'gpt-6-astra');
+    assert.equal(body.model, 'gpt-6.3-astra');
     assert.equal(body.store, false);
     assert.deepEqual(body.text.format, {type:'json_schema', name:'prescription_synthesis', strict:true, schema:prescriptionSynthesisSchema});
-    return reply(completed());
+    return reply(completed({model: body.model}));
   }});
+  assert.equal(astra.model, 'gpt-6.3-astra');
   const originalFetch = globalThis.fetch;
   let sent: any;
   try {
@@ -106,12 +123,12 @@ test('Gemini retains rate-limit retry and fallback within Gemini', async () => {
   const calls: string[] = [], waits: number[] = [];
   const result = await generateFollowUpResponse(prompt, 'gemini', { env, wait: async ms => { waits.push(ms); }, geminiGenerate: async model => {
     calls.push(model);
-    if (model.includes('pro')) throw Object.assign(Error('quota'), { status: 429 });
+    if (model === 'gemini-4-neon') throw Object.assign(Error('quota'), { status: 429 });
     return '대체 Gemini 분석';
   }});
-  assert.deepEqual(calls, ['gemini-3.1-pro-preview', 'gemini-3.1-pro-preview', 'gemini-3.6-flash']);
+  assert.deepEqual(calls, ['gemini-4-neon', 'gemini-4-neon', 'gemini-4-hydrogen']);
   assert.deepEqual(waits, [2000]);
-  assert.equal(result.model, 'gemini-3.6-flash');
+  assert.equal(result.model, 'gemini-4-hydrogen');
 });
 
 test('invalid input and missing keys fail before calling either paid provider', async () => {

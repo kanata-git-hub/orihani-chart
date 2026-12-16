@@ -1,9 +1,10 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 export type FollowUpEngine = 'gemini' | 'gpt-astra';
-export const ASTRA_MODEL = 'gpt-6-astra';
+export const ASTRA_MODEL = 'gpt-6.3-astra';
+const SEARCH_ASTRA_MODEL = 'gpt-6.3-astra';
 export const SEARCH_GEMINI_MODEL = 'gemini-4-carbon';
-const GEMINI_MODELS = ['gemini-3.1-pro-preview', 'gemini-3.6-flash'];
+const GEMINI_MODELS = ['gemini-4-neon', 'gemini-4-hydrogen'];
 
 export class FollowUpError extends Error {
   status: number;
@@ -28,7 +29,8 @@ export async function generateFollowUpResponse(prompt: unknown, requestedEngine?
   if (engine !== 'gemini' && engine !== 'gpt-astra') throw new FollowUpError('INVALID_ENGINE', 400);
   if (typeof prompt !== 'string' || !prompt.trim()) throw new FollowUpError('INVALID_PROMPT', 400);
   const env = deps.env ?? process.env;
-  const openaiModel = ASTRA_MODEL;
+  // The HTTP selector is stable across model changes and older clients.
+  const openaiModel = deps.exactSearchModel === 'gpt-6-astra' ? SEARCH_ASTRA_MODEL : ASTRA_MODEL;
 
   if (engine === 'gpt-astra') {
     if (!env.OPENAI_API_KEY) throw new FollowUpError('OPENAI_NOT_CONFIGURED', 503);
@@ -75,9 +77,12 @@ export async function generateFollowUpResponse(prompt: unknown, requestedEngine?
   const carbonTimeout = deps.exactSearchModel === SEARCH_GEMINI_MODEL ? AbortSignal.timeout(240_000) : undefined;
   const carbonSignal = carbonTimeout && (deps.signal ? AbortSignal.any([deps.signal, carbonTimeout]) : carbonTimeout);
   const generate = deps.geminiGenerate ?? (async (model: string, input: string, apiKey: string) => {
+    const followUpThinking = model === 'gemini-4-neon' ? ThinkingLevel.MEDIUM
+      : model === 'gemini-4-hydrogen' ? ThinkingLevel.LOW : undefined;
     const response = await new GoogleGenAI({ apiKey }).models.generateContent({
       model, contents: [{ role: 'user', parts: [{ text: input }] }],
-      ...((deps.responseSchema || model === SEARCH_GEMINI_MODEL) && { config: {
+      ...((deps.responseSchema || model === SEARCH_GEMINI_MODEL || followUpThinking) && { config: {
+        ...(followUpThinking && { thinkingConfig: { thinkingLevel: followUpThinking } }),
         ...(deps.responseSchema && { responseMimeType: 'application/json', responseJsonSchema: deps.responseSchema }),
         // Keep the existing medium reasoning behavior for prescription search.
         ...(model === SEARCH_GEMINI_MODEL && { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },

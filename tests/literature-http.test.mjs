@@ -89,7 +89,7 @@ test('authenticated search returns independent, source-linked rankings with the 
     const model = openai ? body.model : 'gemini-4-carbon';
     if (openai) {
       assert.equal(body.store, false);
-      assert.equal(body.model, 'gpt-6-astra');
+      assert.equal(body.model, 'gpt-6.3-astra');
     }
     else assert.deepEqual(body.generationConfig.thinkingConfig, {thinkingLevel: 'MEDIUM'});
     const prompt = openai ? body.input : body.contents[0].parts[0].text;
@@ -133,8 +133,7 @@ test('authenticated search returns independent, source-linked rankings with the 
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const result = await response.json();
-    const expectedModel = ['gemini-4-argon', 'gemini-4-neon'].includes(model) ? 'gemini-4-carbon'
-      : model === 'gpt-6.2-astra' ? 'gpt-6-astra' : model;
+    const expectedModel = model.startsWith('gemini-') ? 'gemini-4-carbon' : 'gpt-6.3-astra';
     assert.deepEqual(calls.sort(), [[expectedModel, 'clinic'], [expectedModel, 'guide']]);
     assert.equal(result.model, expectedModel);
     const [clinicOption] = result.recommendations;

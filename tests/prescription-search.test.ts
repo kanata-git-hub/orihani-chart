@@ -330,6 +330,6 @@ test('requested models are used exclusively',async()=>{
   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'ok'}]}]});
  }});
  await assert.rejects(generateFollowUpResponse('synthetic','gemini',{env:{GEMINI_API_KEY:'test'},exactSearchModel:'gemini-4-carbon',geminiGenerate:async m=>{calls.push(m);throw Error('unavailable');}}));
- assert.deepEqual(calls,['gpt-6-astra','gemini-4-carbon']);
+ assert.deepEqual(calls,['gpt-6.3-astra','gemini-4-carbon']);
 });
 
