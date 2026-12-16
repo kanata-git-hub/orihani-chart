@@ -1,0 +1,55 @@
+--- a/server.ts
++++ b/server.ts
+@@ -11,5 +11,5 @@
+ import path from "path";
+ import { fileURLToPath } from "url";
+-import { GoogleGenAI, Type } from "@google/genai";
++import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
+ 
+ const __filename = fileURLToPath(import.meta.url);
+@@ -64,10 +64,10 @@
+     const contents: any[] = [{ text: prompt }];
+     if (audioData) {
+-      contents.unshift({
++      contents.push({
+         inlineData: { mimeType: audioData.mimeType, data: audioData.data }
+       });
+     }
+ 
+-    const models = ["gemini-3.1-pro-preview", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
++    const models = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"];
+     let lastError: any;
+ 
+@@ -77,6 +77,8 @@
+           ai.models.generateContent({
+             model: model,
+-            contents: [{ parts: contents }],
+-            config: { 
++            contents: [{ role: "user", parts: contents }],
++            config: {
++              ...(model === "gemini-4-neon" && { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } }),
++              ...(model === "gemini-4-hydrogen" && { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }),
+               responseMimeType: "application/json",
+               responseSchema: {
+@@ -121,4 +123,13 @@
+           })
+         );
++        if (model === "gemini-4-neon" || model === "gemini-4-hydrogen") {
++          const actual = response.modelVersion;
++          const versioned = typeof actual === "string" && actual.startsWith(model + "-")
++            && /^\d{3,4}(?:-\d\d-\d\d)?$/.test(actual.slice(model.length + 1));
++          if ((actual !== model && !versioned) || response.promptFeedback?.blockReason ||
++              response.candidates?.[0]?.finishReason !== "STOP") {
++            throw new Error("Unexpected model or incomplete chart");
++          }
++        }
+         let rawText = response.text || '';
+         if (!rawText) {
+@@ -141,5 +152,6 @@
+         }
+         
+-        if (!parsed.chartContent && !parsed.diagnosticGuide) {
++        const required = ["chartContent", "diagnosticGuide", "treatmentRecommendation"];
++        if (required.some(key => typeof parsed?.[key] !== "string" || !parsed[key].trim())) {
+           throw new Error("AI returned empty fields in JSON");
+         }
