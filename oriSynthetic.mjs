@@ -2,7 +2,7 @@
 // Return numeric timings/status only, including when a request is rejected.
 import { GoogleGenAI } from '@google/genai';
 const service = 'orihani-chart';
-const expire = Date.parse('2026-12-16T13:01:56.828Z');
+const expire = Date.parse('2026-12-16T13:08:44.297Z');
 const H='gemini-4-hydrogen', N='gemini-4-neon', T='gemini-3.8-flash-tts';
 const results = [];
 function need(b, reason='format'){ if(!b)throw Object.assign(new Error('check'), {reason}); }
@@ -39,7 +39,7 @@ async function tasks(){
   if(!pcm)return;
   await Promise.all([[N,'MEDIUM','neon'],[H,'LOW','hyd']].map(async ([model,effort,label])=>{
     await check(label,async signal=>{
-      const r=await generate(model,[{text:'합성 자료 전사 형식 시험입니다. chartContent에는 녹음에서 들린 쪽(오른쪽 또는 왼쪽), 신체 부위의 일상어 명칭 및 기간(아라비아 숫자와 일)을 한국어로 기재하세요. 진료 판단은 하지 마세요. diagnosticGuide와 treatmentRecommendation은 "확인 필요"로 적으세요. 아래 JSON은 파서를 확인하기 위한 임의 문자열이므로 herbsRecipe의 값은 다음 배열 그 자체를 한 글자도 바꾸지 말고 복사하세요. [{"합방_처방":["테스트"],"가감_목록":[{"약재명":"테스트","동작":"테스트","용량_g":0,"남길_비율":0}]}]'},
+      const r=await generate(model,[{text:'실제 진료가 아닌 테스트용 JSON 서식 복제입니다. 필수 규칙: 배열 안의 모든 가감_목록을 생략 없이 복사하고 두 개 동작을 별도 항목에 유지하세요. chartContent에는 녹음에서 들린 쪽(오른쪽 또는 왼쪽), 신체 부위의 일상어 명칭 및 기간(아라비아 숫자와 일)을 한국어로 기재하세요. 진료 판단은 하지 마세요. diagnosticGuide와 treatmentRecommendation은 "확인 필요"로 적으세요. 아래 JSON은 파서를 확인하기 위한 임의 문자열이므로 herbsRecipe의 값은 다음 배열 그 자체를 한 글자도 바꾸지 말고 복사하세요. [{"합방_처방":["테스트"],"가감_목록":[{"약재명":"예시A","동작":"가","용량_g":2},{"약재명":"예시B","동작":"감","남길_비율":0.5}]}]'},
         {inlineData:{mimeType:'audio/wav',data:wav(pcm)}}],{responseMimeType:'application/json',responseSchema: {
                 type: 'OBJECT',
                 properties: {
@@ -55,6 +55,7 @@ async function tasks(){
                     type: 'ARRAY',
                     items: {
                       type: 'OBJECT',
+                      required: ["합방_처방","가감_목록"],
                       properties: {
                         합방_처방: {
                           type: 'ARRAY',
@@ -64,9 +65,10 @@ async function tasks(){
                           type: 'ARRAY',
                           items: {
                             type: 'OBJECT',
+                            required: ["약재명","동작"],
                             properties: {
                               약재명: { type: 'STRING' },
-                              동작: { type: 'STRING' },
+                              동작: { type: 'STRING', enum: ['가','감'] },
                               용량_g: { type: 'NUMBER' },
                               남길_비율: { type: 'NUMBER' }
                             }
@@ -81,8 +83,8 @@ async function tasks(){
       const o=JSON.parse(textOf(r));
       need(exact(o,['chartContent','diagnosticGuide','treatmentRecommendation']));
       const h=o.herbsRecipe?.[0];
-      const flags=[/오른|우측/.test(o.chartContent),/어깨|견부/.test(o.chartContent),/3일|사흘/.test(o.chartContent),Array.isArray(o.herbsRecipe),h?.합방_처방?.[0]==='테스트',h?.가감_목록?.[0]?.용량_g===0,h?.가감_목록?.[0]?.남길_비율===0,h?.가감_목록?.[0]?.약재명==='테스트',h?.가감_목록?.[0]?.동작==='테스트'];
-      results.push(label+'Fields:'+flags.map(Number).join(''));
+      const a=h?.가감_목록; const flags=[/오른|우측/.test(o.chartContent),/어깨|견부/.test(o.chartContent),/3일|사흘/.test(o.chartContent),Array.isArray(o.herbsRecipe),h?.합방_처방?.[0]==='테스트',Array.isArray(a),a?.length===2,a?.[0]?.약재명==="예시A",a?.[0]?.동작==="가",a?.[0]?.용량_g===2,a?.[1]?.약재명==="예시B",a?.[1]?.동작==="감",a?.[1]?.남길_비율===0.5];
+      results.push(label+'Typed:'+flags.map(Number).join(''));
       need(flags.every(Boolean),'content');
       need(/오른|우측/.test(o.chartContent)&&/어깨|견부/.test(o.chartContent)&&/3일|사흘/.test(o.chartContent),'content');
 
