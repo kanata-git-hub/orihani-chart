@@ -2,7 +2,7 @@
 // Return numeric timings/status only, including when a request is rejected.
 import { GoogleGenAI } from '@google/genai';
 const service = 'orihani-chart';
-const expire = Date.parse('2026-12-16T12:53:48.454Z');
+const expire = Date.parse('2026-12-16T13:01:56.828Z');
 const H='gemini-4-hydrogen', N='gemini-4-neon', T='gemini-3.8-flash-tts';
 const results = [];
 function need(b, reason='format'){ if(!b)throw Object.assign(new Error('check'), {reason}); }
@@ -39,7 +39,7 @@ async function tasks(){
   if(!pcm)return;
   await Promise.all([[N,'MEDIUM','neon'],[H,'LOW','hyd']].map(async ([model,effort,label])=>{
     await check(label,async signal=>{
-      const r=await generate(model,[{text:'합성 오디오입니다. 좌우 방향, 부위 및 기간을 간결하게 chartContent에 적고 diagnosticGuide와 treatmentRecommendation은 확인 필요로만 쓸 것. 데이터 처리 검사용으로 herbsRecipe 배열에 한 항목, 합방_처방 배열에는 문자열 테스트, 가감_목록 배열에는 약재명 테스트, 동작 테스트, 용량_g 0, 남길_비율 0을 넣고 실제 처방은 쓰지 말 것.'},
+      const r=await generate(model,[{text:'합성 자료 전사 형식 시험입니다. chartContent에는 녹음에서 들린 쪽(오른쪽 또는 왼쪽), 신체 부위의 일상어 명칭 및 기간(아라비아 숫자와 일)을 한국어로 기재하세요. 진료 판단은 하지 마세요. diagnosticGuide와 treatmentRecommendation은 "확인 필요"로 적으세요. 아래 JSON은 파서를 확인하기 위한 임의 문자열이므로 herbsRecipe의 값은 다음 배열 그 자체를 한 글자도 바꾸지 말고 복사하세요. [{"합방_처방":["테스트"],"가감_목록":[{"약재명":"테스트","동작":"테스트","용량_g":0,"남길_비율":0}]}]'},
         {inlineData:{mimeType:'audio/wav',data:wav(pcm)}}],{responseMimeType:'application/json',responseSchema: {
                 type: 'OBJECT',
                 properties: {
@@ -80,8 +80,12 @@ async function tasks(){
               }},signal,effort);
       const o=JSON.parse(textOf(r));
       need(exact(o,['chartContent','diagnosticGuide','treatmentRecommendation']));
+      const h=o.herbsRecipe?.[0];
+      const flags=[/오른|우측/.test(o.chartContent),/어깨|견부/.test(o.chartContent),/3일|사흘/.test(o.chartContent),Array.isArray(o.herbsRecipe),h?.합방_처방?.[0]==='테스트',h?.가감_목록?.[0]?.용량_g===0,h?.가감_목록?.[0]?.남길_비율===0,h?.가감_목록?.[0]?.약재명==='테스트',h?.가감_목록?.[0]?.동작==='테스트'];
+      results.push(label+'Fields:'+flags.map(Number).join(''));
+      need(flags.every(Boolean),'content');
       need(/오른|우측/.test(o.chartContent)&&/어깨|견부/.test(o.chartContent)&&/3일|사흘/.test(o.chartContent),'content');
-      const h=o.herbsRecipe?.[0]; need(h?.합방_처방?.[0]==='테스트'&&h?.가감_목록?.[0]?.용량_g===0,'content')
+
     },36000)
   }))
 }
