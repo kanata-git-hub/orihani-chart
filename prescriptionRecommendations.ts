@@ -156,7 +156,7 @@ function readRecommendations(raw: string, clinic: Clinic, components: Component[
 }
 
 async function recommendFromClinic(clinic: Clinic, model: SearchModel,
-  generate: typeof generateFollowUpResponse, formula: ClinicFormula | null): Promise<Synthesis> {
+  generate: typeof generateFollowUpResponse, products: readonly ClinicFormula[]): Promise<Synthesis> {
   if (!clinic.groups.some(hasSupport)) {
     const text = clinic.groups.length ? '‘좋음’으로 평가한 기록이 없고, ‘보통’ 기록의 상세란에서도 검색 증상의 호전을 확인하지 못했습니다.' : '이 증상으로 평가된 처방 기록이 없습니다.';
     return { status: 'insufficient', recommendations: [], text };
@@ -180,7 +180,7 @@ async function recommendFromClinic(clinic: Clinic, model: SearchModel,
     '같은 기본 처방에 다른 처방을 더하려면 어떤 남은 증상·동반 증상 또는 반응에서 무엇을 보완할지 when·why에 밝힌다. 가능하면 나머지 구성은 같고 보조 처방만 다른 matched 쌍을 비교한다. 관찰 사례의 차이를 추가 처방의 인과 효과로 쓰지 않는다. 같은 짝이 여러 처방에 끼어 있을 뿐이면 다른 구성의 영향도 남는다. 새 조합은 각 구성에 별도의 적절한 긍정 근거가 있고 환자 조건과 원내 지침으로 보완 이유를 설명할 수 있을 때만 가설로 제안한다. 뚜렷한 추가 이유가 없으면 additions를 비우고 기본 처방만 검토할 이유나 추가를 지지할 비교가 부족하다는 점을 reason 또는 limitation에 짧게 쓴다.',
     '실제 시트 관찰이 주된 근거다. 다음 처방 재평가실 지침은 가능한 적용 조건을 설명할 때 쓰며 지침에서 얻은 해석은 guidance에 구분한다. 시트 밖의 적응증·쯔무라 원문 인용·약량·개인 치료확률을 만들지 않는다.',
     CLINIC_PRESCRIPTION_GUIDANCE,
-    formulaGuidance(formula, components.map(component => component.formula).join('\n')),
+    formulaGuidance(products, components.map(component => component.formula).join('\n')),
     JSON.stringify(evidence),
     '기본 후보를 종합적으로 1~3위까지 비교한다. 먼저 쓸 후보와 조건부로 더할 후보를 구분한다. reason에는 이 후보가 가까운 다른 후보보다 이 순서에 온 결정적인 근거를 쓴다. rankBasis는 실제 비교에서 우선한 한 가지를 고른다: solo(단독 긍정 평가), recurrence(긍정적인 서로 다른 합방 또는 단독과 합방에 반복), targetFeedback(검색 목표 자체의 상세 호전), contrast(같은 증상에서 미포함군과 등급 비교), backgroundUse(검색 목표와 다른 목표 기록 사이의 구성 처방 사용 빈도 비교), overall(긍정 등급). 사용 빈도 자체로 효과를 판단하지 않는다. 직접 비교할 수 없는 사례에는 대비 효과를 주장하지 않는다.',
     '추가 처방은 합방 사용을 관찰한 것과 추가 효과를 구분한다. 서로 다른 행의 단독과 합방은 동일인의 투여 전후 비교가 아니다. 상세 결과가 부종이나 복통 등 동반 증상에만 있으면 그 동반 증상에 대한 보완 가설로 한정한다. 숫자 ID는 구조화된 참조에만 쓰고 설명문에는 실제 처방명을 쓴다. 독립 후보가 3개에 못 미치면 1~2개만 제시하고 shortlistNote 한 문장에 나머지를 독립 추천하기 어려운 자료상의 이유를 쓴다. 3개 또는 0개일 때는 빈 문자열이다.',
@@ -209,10 +209,10 @@ type Generator = typeof generateFollowUpResponse;
 // The regular authenticated search runs two independent analyses with the same chosen model.
 export async function recommendPrescriptions(clinic: Clinic, _query: string, model: SearchModel,
   generators: Generator | {clinic: Generator, guide: Generator} = {clinic: generateFollowUpResponse, guide: generateFollowUpResponse},
-  books?: PrivateBookSource, formula: ClinicFormula | null = null) {
-  if (typeof generators === 'function') return recommendFromClinic(clinic, model, generators, formula);
+  books?: PrivateBookSource, products: readonly ClinicFormula[] = []) {
+  if (typeof generators === 'function') return recommendFromClinic(clinic, model, generators, products);
   const [synthesis, guideSuggestions] = await Promise.all([
-    recommendFromClinic(clinic, model, generators.clinic, formula),
+    recommendFromClinic(clinic, model, generators.clinic, products),
     recommendFromGuide(clinic[guideHistoryKey], clinic.targets, tsumuraMonographs, model, generators.guide, books?.corpus),
   ]);
   if (books?.notice) guideSuggestions.bookNotice = books.notice;

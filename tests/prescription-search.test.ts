@@ -333,3 +333,19 @@ test('requested models are used exclusively',async()=>{
  assert.deepEqual(calls,['gpt-6.3-astra','gemini-4-carbon']);
 });
 
+
+test('clinical synthesis receives each matching reference but no private recipe amounts', async () => {
+  const {clinic, choice} = synthesisExample();
+  const products = ['기본탕', '보조탕', '기타탕'].map((name, i) => ({
+    name, formulas: ['가탕', '나탕'], herb: '', note: '원내설명' + i, example: name + '은 예시입니다.', amounts: '가상약재 1.5',
+  }));
+  let input = '';
+  const result = await recommendPrescriptions(clinic, '소화불량', 'gpt-6-astra', async (prompt,engine) => {
+    input = String(prompt);
+    return {text:JSON.stringify({recommendations:[choice]}),model:'gpt-6-astra',engine:String(engine)};
+  }, undefined, products);
+  assert.equal(result.status, 'synthesized');
+  assert.match(input, /원내설명0/);
+  assert.match(input, /원내설명1/);
+  assert.doesNotMatch(input, /가상약재|원내설명2|은 예시입니다/);
+});

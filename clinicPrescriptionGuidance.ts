@@ -17,29 +17,41 @@ export const CLINIC_PRESCRIPTION_GUIDANCE = `[진료 환경과 원장님의 처�
 - **[처방 팁]**: 만약 '갈근탕가천궁신이'를 추천하는데 환자의 콧물이 물처럼 줄줄 흐르는 수양성 비루 증상이 있다면, 수독(水毒) 제어를 위해 반드시 반하가 포함된 처방(예: 소반하가복령탕 등)을 합방하도록 제안할 것.`;
 
 export type ClinicFormula = { name: string; formulas: string[]; herb: string; note: string; example: string };
+export type RecipeReference = ClinicFormula & { amounts?: string };
 
 export function mentionsFormula(text: string, formula: ClinicFormula) {
-  return text.normalize('NFKC').replace(/\s+/g, '').includes(formula.name);
+  return text.normalize('NFKC').replace(/[\s\u200B-\u200D\uFEFF]+/gu, '').includes(formula.name);
 }
 
-export function formulaGuidance(formula: ClinicFormula | null, text: string,
-  context: 'internal' | 'chart' | 'voice' | 'followup' = 'internal'): string {
-  if (!formula) return '';
-  const mentioned = mentionsFormula(text, formula);
-  if (!mentioned && context !== 'voice') return '';
-  const { name, formulas, herb } = formula;
-  const references = tsumuraMonographs.filter(entry => formulas.includes(entry.name))
-    .map(entry => `${entry.name} · ${entry.indication}`).join('\n');
-  const clinical = mentioned ? `[원내 처방 구성] ${name}은 ${formulas.join(' + ')}에 단미 약재 ${herb}을 더한 합방입니다. ${formula.note}
-일반 합방 최대량 규칙으로 이 제품 내부 배합을 역산하지 마세요. 실제 용량은 등록된 원내 처방과 명시된 가감을 따르세요. 기록과 레시피에서 처방명은 ‘${name}’ 하나로 유지하고 구성 처방과 ${herb}을 별도로 중복 추가하지 마세요.
-아래 개별 제제의 용도를 환자의 증상과 연결해 처방 의도를 해석하세요. 개별 제제의 효과가 이 합방에서 모두 입증됐다고 설명하지 마세요. 과거 사용만으로 재추천하지 마세요.
-${references}` : `녹음에서 ${name}이 실제로 언급된 경우에만 다음 지침을 적용하세요. 이 제품의 내부 배합이나 용량은 추정하지 마세요.`;
+type Context = 'internal' | 'chart' | 'voice' | 'followup';
+
+// Select fields explicitly. The recipe-only amounts must never enter provider prompts.
+function guidanceForProduct({ name, formulas, herb, note, example }: ClinicFormula, mentioned: boolean, context: Context) {
+  const references = formulas.flatMap(part => {
+    const exact = tsumuraMonographs.find(entry => entry.name === part);
+    return exact ? [`${part} · ${exact.indication}`] : [];
+  }).join('\n');
+  const clinical = mentioned ? `[원내 처방 구성] ${name}은 ${formulas.join(' + ')}${herb ? `에 단미 약재 ${herb}을 더한` : '을 바탕으로 조정한'} 합방입니다. ${note}
+일반 합방 최대량 규칙으로 이 제품 내부 배합을 역산하지 마세요. 실제 용량은 등록된 원내 처방과 명시된 가감을 따르세요. 기록과 레시피에서 처방명은 ‘${name}’ 하나로 유지하고 구성 처방${herb ? `과 ${herb}` : ''}을 별도로 중복 추가하지 마세요.
+원내 조제 의도와 아래 개별 제제의 용도를 환자의 증상과 연결하세요. 자료에 없는 처방을 비슷한 이름의 다른 처방으로 대체하지 마세요. 개별 제제의 효과가 이 합방에서 모두 입증됐다고 설명하지 마세요. 과거 사용만으로 재추천하지 마세요.
+${references}` : `녹음에서 ${name}이 실제로 언급된 경우에만 다음 지침을 적용하세요. 이 제품의 내부 배합이나 용량은 추정하지 마세요. 원내 참고 사항은 다음과 같습니다. ${note}`;
   if (context === 'internal') return clinical;
   const placement = context === 'followup'
     ? '이 처방을 실제 추천하거나 유지할 때만 해당 후보의 처방 이유 아래에 ‘환자 설명’ 한 줄을 추가하세요.'
-    : '이 처방을 환자에게 설명할 때 [환자 설득 멘트]에 제품명을 직접 쓰세요. 단순한 과거 복용 기록을 새 처방으로 소개하지 마세요.';
+    : '원장이 이번에 선택한 제품은 일반적인 추천보다 우선하여 [환자 설득 멘트]에 제품명을 직접 쓰세요. 단순한 과거 복용 기록을 새 처방으로 소개하지 마세요.';
   return `${clinical}
 ${placement}
-환자에게 드리는 첫 문장은 반드시 “${name}은”으로 시작하세요. 구성 처방의 역할 중 이 환자가 실제 호소한 증상과 맞는 한두 가지만 골라, 무엇을 덜어드리려는지 쉬운 존댓말로 한두 문장 안에 설명하세요. 원방명, 개별 약재, 용량, 합방 방식은 환자 설명에 나열하지 마세요. 효과를 보장하거나 예문에만 있는 증상을 환자에게 덧붙이지 마세요.
-표현 예시(해당 증상이 모두 있을 때만) “${formula.example}”`;
+이 제품의 환자 설명 문장은 반드시 “${name}은”으로 시작하세요. 구성 처방의 역할 중 이 환자가 실제 호소한 증상과 맞는 한두 가지만 골라, 무엇을 덜어드리려는지 쉬운 존댓말로 한두 문장 안에 설명하세요. 원방명, 개별 약재, 용량, 합방 방식은 환자 설명에 나열하지 마세요. 효과를 보장하거나 예문에만 있는 증상을 환자에게 덧붙이지 마세요.
+표현 예시(해당 증상이 모두 있을 때만) “${example}”`;
+}
+
+export function formulaGuidance(products: readonly ClinicFormula[], text: string, context: Context = 'internal'): string {
+  const sections = products.flatMap(product => {
+    const mentioned = mentionsFormula(text, product);
+    return mentioned || context === 'voice' ? [guidanceForProduct(product, mentioned, context)] : [];
+  });
+  if (sections.length > 1 && context !== 'internal') {
+    sections.unshift('아래 제품 중 이번에 실제로 처방하거나 안내할 제품만 설명하세요. 여러 제품을 함께 안내할 때는 제품별로 문장을 분리하고 각각의 이름과 역할을 정확히 연결하세요.');
+  }
+  return sections.join('\n\n');
 }

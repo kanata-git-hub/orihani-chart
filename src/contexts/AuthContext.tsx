@@ -4,7 +4,7 @@ import { User, onAuthStateChanged, signInWithPopup, signOut, GoogleAuthProvider 
 import { doc, getDocFromServer, collection, query, where, getDocsFromServer } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../services/firebase';
 import { authFetch } from '../authFetch';
-import type { ClinicFormula } from '../../clinicPrescriptionGuidance';
+import type { RecipeReference } from '../../clinicPrescriptionGuidance';
 
 interface AuthContextType {
   user: User | null;
@@ -14,7 +14,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   isApproved: boolean;
   googleAccessToken: string | null;
-  clinicFormula: ClinicFormula | null;
+  clinicFormulas: RecipeReference[];
   reconnectGoogle: () => Promise<string | null>;
 }
 
@@ -26,7 +26,7 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => {},
   isApproved: false,
   googleAccessToken: null,
-  clinicFormula: null,
+  clinicFormulas: [],
   reconnectGoogle: async () => null,
 });
 
@@ -35,8 +35,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [role, setRole] = useState<'admin' | 'user' | null>(null);
   const [loading, setLoading] = useState(true);
   const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
-  const [reference, setReference] = useState<{uid: string; formula: ClinicFormula} | null>(null);
-  const clinicFormula = role && user && reference?.uid === user.uid ? reference.formula : null;
+  const [reference, setReference] = useState<{uid: string; products: RecipeReference[]} | null>(null);
+  const clinicFormulas = role && user && reference?.uid === user.uid ? reference.products : [];
 
   useEffect(() => {
     let current = true;
@@ -47,8 +47,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ accessToken: googleAccessToken }),
       }).then(async response => {
         if (!response.ok) return;
-        const { formula } = await response.json();
-        if (current && formula) setReference({uid: user.uid, formula});
+        const { products, formula } = await response.json();
+        const entries = Array.isArray(products) ? products : formula ? [formula] : [];
+        if (current) setReference({uid: user.uid, products: entries});
       }).catch(() => { /* An unavailable reference must not interrupt charting. */ });
     }
     return () => { current = false; };
@@ -132,7 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, role, loading, login, logout, isApproved: role !== null, googleAccessToken, reconnectGoogle, clinicFormula }}>
+    <AuthContext.Provider value={{ user, role, loading, login, logout, isApproved: role !== null, googleAccessToken, reconnectGoogle, clinicFormulas }}>
       {children}
     </AuthContext.Provider>
   );

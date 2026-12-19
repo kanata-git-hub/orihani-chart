@@ -1,4 +1,4 @@
-import type { ClinicFormula } from './clinicPrescriptionGuidance.ts';
+import type { RecipeReference } from './clinicPrescriptionGuidance.ts';
 import type { BookCorpus, BookPage } from './bookGuide.ts';
 
 // This identifies the private worksheet; Google authorizes each request with the
@@ -44,28 +44,52 @@ export async function readPrivateBooks(token: string): Promise<PrivateBookSource
   }
 }
 
-export async function readClinicFormula(token: string | null): Promise<ClinicFormula | null> {
-  if (!token || /[\r\n]/.test(token)) return null;
+// Optional internal reference only. No conversion, dose calculation or reconstruction.
+function validAmounts(value: string): boolean {
+  if (!value || value.length > 1000) return false;
+  const seen = new Set<string>();
+  return value.split(',').every(part => {
+    const match = /^([가-힣]{1,24}) +([0-9]+(?:\.[0-9]+)?)$/u.exec(part.trim());
+    if (!match || seen.has(match[1]) || !Number.isFinite(Number(match[2])) || Number(match[2]) <= 0) return false;
+    seen.add(match[1]);
+    return true;
+  });
+}
+
+function parseFormula(row: unknown, includeAmounts: boolean): RecipeReference | null {
+  if (!Array.isArray(row) || row.length < 5 || row.length > 6 || !row.every(value => typeof value === 'string')) return null;
+  const [name, combined, herb, note, example, amounts = ''] = row.map((value: string) => value.trim());
+  const formulas = combined.split(/[+＋]/).map(value => value.trim());
+  const ingredients = herb ? [...formulas, herb] : formulas;
+  const names = [name, ...ingredients];
+  if (formulas.length < 2 || formulas.length > 16 || new Set(names).size !== names.length ||
+      !names.every(value => /^[가-힣]{1,24}$/.test(value))) return null;
+  if (!example.startsWith(name + '은 ') || !note || ![note, example].every(value =>
+      /^[가-힣0-9 .,·]{1,240}$/u.test(value)) || ingredients.some(part => example.includes(part))) return null;
+  return { name, formulas, herb, note, example, ...(includeAmounts && validAmounts(amounts) ? { amounts } : {}) };
+}
+
+export async function readClinicFormulas(token: string | null, includeAmounts = false): Promise<RecipeReference[]> {
+  if (!token || /[\r\n]/.test(token)) return [];
   const id = process.env.PRESCRIPTION_BOOK_SHEET_ID ?? clinicBookSpreadsheetId;
-  if (!/^[\w-]+$/.test(id)) return null;
+  if (!/^[\w-]+$/.test(id)) return [];
   try {
-    const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/Formulas!A2:E2`, {
+    const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/Formulas!A2:F20`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(6000),
     });
-    if (!response.ok) return null;
-    const row = (await response.json()).values?.[0];
-    if (!Array.isArray(row) || row.length !== 5 || !row.every(value => typeof value === 'string')) return null;
-    const [name, combined, herb, note, example] = row.map(value => value.trim());
-    const formulas = combined.split(/[+＋]/).map((value: string) => value.trim());
-    const names = [name, ...formulas, herb];
-    if (formulas.length < 2 || formulas.length > 16 || new Set(names).size !== names.length ||
-        !names.every(value => /^[가-힣]{1,24}$/.test(value))) return null;
-    if (!example.startsWith(name) || !note || ![note, example].every(value =>
-        /^[가-힣0-9 .,·]{1,240}$/u.test(value)) || [...formulas, herb].some(part => example.includes(part))) return null;
-    return { name, formulas, herb, note, example };
+    if (!response.ok) return [];
+    const { values } = await response.json();
+    if (!Array.isArray(values)) return [];
+    // Skip incomplete rows and withhold any ambiguous name, leaving unrelated entries available.
+    const entries = new Map<string, RecipeReference | null>();
+    for (const row of values) {
+      const product = parseFormula(row, includeAmounts);
+      if (product) entries.set(product.name, entries.has(product.name) ? null : product);
+    }
+    return [...entries.values()].filter((value): value is RecipeReference => value !== null);
   } catch {
     // An unavailable reference must not interrupt charting or expose a token.
-    return null;
+    return [];
   }
 }

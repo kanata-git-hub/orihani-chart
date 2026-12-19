@@ -14,7 +14,7 @@ import { FollowUpDiagnosisPanel } from './followup/FollowUpDiagnosisPanel';
 
 export const FollowUpTab: React.FC<{ activeTab: number }> = ({ activeTab }) => {
   const { followUpData, setFollowUpData, resetFollowUpTab, isFollowUpSaved } = useFollowUpData();
-  const { googleAccessToken, reconnectGoogle, clinicFormula } = useAuth();
+  const { googleAccessToken, reconnectGoogle, clinicFormulas } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [runningEngine, setRunningEngine] = useState<FollowUpEngine | null>(null);
   const [isImporting, setIsImporting] = useState(false);
@@ -197,7 +197,7 @@ export const FollowUpTab: React.FC<{ activeTab: number }> = ({ activeTab }) => {
     if (isLoading) return;
     setIsLoading(true);
     setRunningEngine(selectedEngine);
-    const initialPrompt = generateFollowUpInitialPrompt(gender, age, mainSymptom, patientPattern, memo, records, clinicFormula);
+    const initialPrompt = generateFollowUpInitialPrompt(gender, age, mainSymptom, patientPattern, memo, records, clinicFormulas);
     
     try {
       const result = await generateFollowUpAnalysis(initialPrompt, selectedEngine);

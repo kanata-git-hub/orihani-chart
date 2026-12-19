@@ -36,6 +36,7 @@ async function startServer(fixture = {}) {
       if (token === 'Bearer synthetic-forbidden-google') return reply({ error: 'upstream private details' }, 403);
       if (token === 'Bearer synthetic-failed-google') throw Error('upstream secret detail');
       assert.ok(['Bearer synthetic-google', 'Bearer synthetic-missing-formula'].includes(token));
+      if (fixture.products && range === 'Formulas!A2:F20') return reply({ values: fixture.products });
       if (fixture.patientRecord && range.endsWith('!A1:V')) return reply({ values: [header, fixture.patientRecord] });
       if (fixture.herbRows && range.endsWith('!A1:D')) return reply({ values: fixture.herbRows });
       if (range === "'한약환자'!A1:V") {
@@ -240,3 +241,25 @@ test('an unknown formula alongside a valid added formula rejects the entire HTTP
   } finally { await server.close(); }
 });
 
+
+test('formula references enforce app and sheet access and omit private amounts for other readers', async () => {
+  const products = [
+    ['모형환', '가탕 + 나탕', '추가약', '첫 번째 예시', '모형환은 예시입니다.', '합성약재 1.5'],
+    ['모형탕', '다탕 + 라산', '', '두 번째 예시', '모형탕은 예시입니다.', '비공개약재 3'],
+  ];
+  const server = await startServer({ products });
+  try {
+    const request = (token, auth = true) => server.request('formula-reference', {
+      accessToken: token, isOwner: true, includeAmounts: true,
+    }, auth);
+    assert.equal((await request('synthetic-google', false)).status, 401);
+    assert.deepEqual(await (await request('synthetic-forbidden-google')).json(), { products: [], formula: null });
+    const response = await request('synthetic-google');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const result = await response.json();
+    assert.deepEqual(result.products.map(p => p.name), ['모형환', '모형탕']);
+    assert.deepEqual(result.formula, result.products[0]);
+    assert.doesNotMatch(JSON.stringify(result), /합성약재|비공개약재|amounts|synthetic-google/);
+  } finally { await server.close(); }
+});

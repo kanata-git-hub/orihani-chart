@@ -1,7 +1,7 @@
 import { CLINIC_PRESCRIPTION_GUIDANCE, formulaGuidance, type ClinicFormula } from '../../clinicPrescriptionGuidance.ts';
 import type { PatientBriefing } from '../types';
 
-export const generateChartPrompt = (briefing: PatientBriefing, formula: ClinicFormula | null = null, hasAudio = false): string => {
+export const generateChartPrompt = (briefing: PatientBriefing, products: readonly ClinicFormula[] = [], hasAudio = false): string => {
   return `
     너는 최고 수준의 한의학/의학 진단 AI이자, 병원 경영 및 환자 커뮤니케이션 전문가야.
     아래 환자 정보(및 제공된 음성 녹음)를 바탕으로 진찰 가이드를 생성하고 차트를 완성해줘.
@@ -55,7 +55,7 @@ export const generateChartPrompt = (briefing: PatientBriefing, formula: ClinicFo
     - **형식 (매우 중요)**: 절대 줄글(통문장 덩어리)로 길게 쓰지 마! 반드시 아래 섹션으로 나누고, 글머리 기호(-)를 사용하여 개조식으로 요약해서 작성해. 섹션 제목은 대괄호 [] 를 사용해.
       💊 [최적 치료법 및 타겟]
       🗣️ [환자 설득 멘트]
-       ${formulaGuidance(formula, Object.values(briefing).join('\n'), hasAudio ? 'voice' : 'chart')}
+       ${formulaGuidance(products, Object.values(briefing).join('\n'), hasAudio ? 'voice' : 'chart')}
 
     [지시사항 3: 신뢰 구축 가이드 (Trust Building Guide)]
     - 제공된 음성 녹음이 있다면, 원장님과 환자의 대화를 분석하여 환자와의 신뢰를 더욱 두텁게 할 수 있는 가이드를 제공해.
@@ -109,7 +109,7 @@ export const generateFollowUpInitialPrompt = (
   patientPattern: string,
   memo: string,
   records: import('../types').FollowUpRecord[],
-  formula: ClinicFormula | null = null
+  products: readonly ClinicFormula[] = []
 ) => {
   return `[처방 재평가의 목표]
 너는 한의사인 원장님의 다음 치료 판단을 돕는 컨설팅 파트너야. 이 환자에서 이미 확인한 반응을 근거로 현재 치료의 성과와 한계를 파악하고, 이 한의원에서 실행할 수 있는 가장 유망한 다음 한약 치료 선택을 구체적으로 제시해.
@@ -118,7 +118,7 @@ export const generateFollowUpInitialPrompt = (
 - 이 증례와 정확히 일치하는 연구가 없어도 기록된 반응, 처방 구성, 임상적 개연성으로 후보의 우선순위를 판단해. 기록된 사실과 아직 시험하지 않은 가설을 구분하고, 추정임을 짧게 밝힌 뒤 실질적인 다음 선택을 제안해.
 
 ${CLINIC_PRESCRIPTION_GUIDANCE}
-${formulaGuidance(formula, [mainSymptom, patientPattern, memo, ...records.flatMap(r => [r.prescription, r.rx1, r.rx2, r.rx3, r.response])].join('\n'), 'followup')}
+${formulaGuidance(products, [mainSymptom, patientPattern, memo, ...records.flatMap(r => [r.prescription, r.rx1, r.rx2, r.rx3, r.response])].join('\n'), 'followup')}
 
 [경과를 다음 선택으로 연결하는 규칙]
 1. 주 증상과 동반 증상의 반응을 분리해. 효과 없음, 부분 효과, 충분한 효과, 부작용으로 지속 불가, 관찰 부족을 구분하고, 주 증상에서 남은 문제가 무엇인지 명시해. 여러 처방을 동시에 바꾼 반응은 특정 처방이나 약재 하나의 효과로 확정하지 마.

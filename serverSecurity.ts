@@ -92,6 +92,7 @@ export function authenticatedApi(verify = verifyAppUser): RequestHandler {
     const release = () => { if (!released) { released = true; bucket!.active--; } };
     res.once('finish', release); res.once('close', release);
     res.locals.uid = user.uid;
+    res.locals.isOwner = user.email === OWNER;
     next();
   };
 }

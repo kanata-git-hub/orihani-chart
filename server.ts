@@ -1,5 +1,5 @@
 import { clinicalEvidence } from './prescriptionSearch.ts';
-import { readPrivateBooks, readClinicFormula } from './privateBookCorpus.ts';
+import { readPrivateBooks, readClinicFormulas } from './privateBookCorpus.ts';
 import { recommendPrescriptions } from './prescriptionRecommendations.ts';
 import dotenv from 'dotenv';
 dotenv.config();
@@ -453,8 +453,11 @@ function recipeErrorResponse(error: unknown, res: express.Response) {
 app.post('/api/formula-reference', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
-    const formula = await readClinicFormula(recipeToken(req.body));
-    return res.json({ formula });
+    const products = await readClinicFormulas(recipeToken(req.body), res.locals.isOwner === true);
+    // Older tabs accept one product. Their reference never includes recipe amounts.
+    const first = products[0];
+    const formula = first ? { name: first.name, formulas: first.formulas, herb: first.herb, note: first.note, example: first.example } : null;
+    return res.json({ products, formula });
   } catch (error) { return recipeErrorResponse(error, res); }
 });
 
@@ -469,12 +472,12 @@ app.post('/api/prescription-search', async (req,res) => {
     if (typeof query !== 'string' || query.length > 60 || !['gpt-6-astra','gemini-4-carbon'].includes(model)) {
       throw new RecipeError('증상명과 판단 모델을 확인해주세요.',400);
     }
-    const [patients, catalog, books, formula] = await Promise.all([
+    const [patients, catalog, books, products] = await Promise.all([
       readPrescriptionSheet(token, "'한약환자'!A1:W"), readPrescriptionSheet(token, "'약재'!A1:D"), readPrivateBooks(token),
-      readClinicFormula(token),
+      readClinicFormulas(token),
     ]);
     const clinic = clinicalEvidence(patients,catalog,query);
-    const recommendation = await recommendPrescriptions(clinic, query, model, undefined, books, formula);
+    const recommendation = await recommendPrescriptions(clinic, query, model, undefined, books, products);
     // Already-open tabs render a plain text result and expect an array of legacy rankings.
     if (!req.body.view) {
       const lines = recommendation.recommendations.map(item =>

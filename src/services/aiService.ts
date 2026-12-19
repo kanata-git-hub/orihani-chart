@@ -6,9 +6,9 @@ import type { ClinicFormula } from '../../clinicPrescriptionGuidance';
 export const generateAIChart = async (
   briefing: PatientBriefing,
   audioData?: { mimeType: string; data: string },
-  clinicFormula: ClinicFormula | null = null
+  clinicFormulas: readonly ClinicFormula[] = []
 ): Promise<AnalysisResult> => {
-  const prompt = generateChartPrompt(briefing, clinicFormula, Boolean(audioData));
+  const prompt = generateChartPrompt(briefing, clinicFormulas, Boolean(audioData));
 
     console.log("[Server Mode] 배포 환경: 백엔드 API를 통해 생성");
     const response = await authFetch('/api/generate-chart', {

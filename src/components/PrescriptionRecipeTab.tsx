@@ -24,7 +24,7 @@ const patientMeta = (patient: PrescriptionPatient) => [
 ].filter(Boolean).join(' · ');
 
 export const PrescriptionRecipeTab: React.FC = () => {
-  const { googleAccessToken, reconnectGoogle, user, role, clinicFormula } = useAuth();
+  const { googleAccessToken, reconnectGoogle, user, role, clinicFormulas } = useAuth();
   const { draft, setDraft, resetDraft, restored, setRestored, saveFailed } = usePrescriptionRecipeDraft(user?.uid || null);
   const { name, gender, symptoms, patients, hasSearched, selectedId, recipe, openDays } = draft;
   const setField = <K extends keyof RecipeDraft,>(field: K, value: React.SetStateAction<RecipeDraft[K]>) => {
@@ -157,8 +157,8 @@ export const PrescriptionRecipeTab: React.FC = () => {
         <div className="min-w-0">
           <h1 className="text-2xl font-bold md:text-3xl">처방 레시피</h1>
           <p className="mt-1 text-primary/80">환자를 찾고, 시트에 기록된 최신 처방의 약재량을 확인하세요.</p>
-          {!recipe && <ClinicFormulaInfo />}
-          {role === 'admin' && !clinicFormula && (
+          {!recipe && <ClinicFormulaInfo recipe />}
+          {role === 'admin' && !clinicFormulas.length && (
             <button type="button" className="mt-1 py-2 text-sm font-bold underline" onClick={() => void reconnectGoogle()}>
               Google 다시 연결하여 원내 처방 구성 보기
             </button>
@@ -245,7 +245,7 @@ export const PrescriptionRecipeTab: React.FC = () => {
             <p className="mt-1 break-words text-xl font-bold leading-relaxed">{recipe.patient.formulas.join(' + ') || recipe.patient.prescription}</p>
             {recipe.patient.additions && <p className="mt-2 break-words">가: {recipe.patient.additions}</p>}
             {recipe.patient.removals && <p className="mt-1 break-words">감: {recipe.patient.removals}</p>}
-            <ClinicFormulaInfo expanded prescription={[...recipe.patient.formulas, recipe.patient.additions].join(' + ')} />
+            <ClinicFormulaInfo recipe expanded prescription={[...recipe.patient.formulas, recipe.patient.additions].join(' + ')} />
           </div>
           <p className="mt-3 text-sm leading-6 text-primary/80">각 처방과 원내 제품은 약재 탭에 등록된 1일 함량을 사용합니다. 가 칸에 적은 처방까지 함께 합방할 때 처방 간 중복 약재는 가장 많은 용량에 맞춥니다. 그다음 약재 가감을 적용해 기간별로 계산합니다.</p>
           {recipe.warnings?.map((warning, index) => <p key={index} className="mt-2 border border-amber-300 bg-amber-50 p-3 text-amber-900">{warning}</p>)}
