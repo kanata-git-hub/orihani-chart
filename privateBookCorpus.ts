@@ -1,3 +1,4 @@
+import type { ClinicFormula } from './clinicPrescriptionGuidance.ts';
 import type { BookCorpus, BookPage } from './bookGuide.ts';
 
 // This identifies the private worksheet; Google authorizes each request with the
@@ -40,5 +41,31 @@ export async function readPrivateBooks(token: string): Promise<PrivateBookSource
   } catch {
     // Google errors may contain request details; keep them out of logs and responses.
     return { notice: unavailable };
+  }
+}
+
+export async function readClinicFormula(token: string | null): Promise<ClinicFormula | null> {
+  if (!token || /[\r\n]/.test(token)) return null;
+  const id = process.env.PRESCRIPTION_BOOK_SHEET_ID ?? clinicBookSpreadsheetId;
+  if (!/^[\w-]+$/.test(id)) return null;
+  try {
+    const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/Formulas!A2:E2`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) return null;
+    const row = (await response.json()).values?.[0];
+    if (!Array.isArray(row) || row.length !== 5 || !row.every(value => typeof value === 'string')) return null;
+    const [name, combined, herb, note, example] = row.map(value => value.trim());
+    const formulas = combined.split(/[+＋]/).map((value: string) => value.trim());
+    const names = [name, ...formulas, herb];
+    if (formulas.length < 2 || formulas.length > 16 || new Set(names).size !== names.length ||
+        !names.every(value => /^[가-힣]{1,24}$/.test(value))) return null;
+    if (!example.startsWith(name) || !note || ![note, example].every(value =>
+        /^[가-힣0-9 .,·]{1,240}$/u.test(value)) || [...formulas, herb].some(part => example.includes(part))) return null;
+    return { name, formulas, herb, note, example };
+  } catch {
+    // An unavailable reference must not interrupt charting or expose a token.
+    return null;
   }
 }

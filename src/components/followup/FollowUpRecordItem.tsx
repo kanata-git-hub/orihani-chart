@@ -1,6 +1,7 @@
 import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { FollowUpRecord } from '../../types';
+import { ClinicFormulaInfo } from '../ClinicFormulaInfo';
 
 interface FollowUpRecordItemProps {
   record: FollowUpRecord;
@@ -41,6 +42,7 @@ export const FollowUpRecordItem: React.FC<FollowUpRecordItemProps> = ({
       <div className="mb-2">
         <span className="block text-xs font-bold opacity-70 mb-1">처방명</span>
         <p className="text-sm font-bold text-primary">{prescriptions || '처방 기록 없음'}</p>
+        <ClinicFormulaInfo prescription={prescriptions || ''} />
       </div>
       <div className="mt-3 bg-primary/5 p-3">
         <span className="block text-xs font-bold opacity-70 mb-1">환자 반응 및 피드백</span>

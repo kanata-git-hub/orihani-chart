@@ -3,6 +3,8 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signInWithPopup, signOut, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, collection, query, where, getDocsFromServer } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../services/firebase';
+import { authFetch } from '../authFetch';
+import type { ClinicFormula } from '../../clinicPrescriptionGuidance';
 
 interface AuthContextType {
   user: User | null;
@@ -12,6 +14,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   isApproved: boolean;
   googleAccessToken: string | null;
+  clinicFormula: ClinicFormula | null;
   reconnectGoogle: () => Promise<string | null>;
 }
 
@@ -23,6 +26,7 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => {},
   isApproved: false,
   googleAccessToken: null,
+  clinicFormula: null,
   reconnectGoogle: async () => null,
 });
 
@@ -31,6 +35,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [role, setRole] = useState<'admin' | 'user' | null>(null);
   const [loading, setLoading] = useState(true);
   const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
+  const [reference, setReference] = useState<{uid: string; formula: ClinicFormula} | null>(null);
+  const clinicFormula = role && user && reference?.uid === user.uid ? reference.formula : null;
+
+  useEffect(() => {
+    let current = true;
+    setReference(null);
+    if (role && user && googleAccessToken) {
+      authFetch('/api/formula-reference', {
+        method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken: googleAccessToken }),
+      }).then(async response => {
+        if (!response.ok) return;
+        const { formula } = await response.json();
+        if (current && formula) setReference({uid: user.uid, formula});
+      }).catch(() => { /* An unavailable reference must not interrupt charting. */ });
+    }
+    return () => { current = false; };
+  }, [user, role, googleAccessToken]);
 
   useEffect(() => {
     let revision = 0;
@@ -110,7 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, role, loading, login, logout, isApproved: role !== null, googleAccessToken, reconnectGoogle }}>
+    <AuthContext.Provider value={{ user, role, loading, login, logout, isApproved: role !== null, googleAccessToken, reconnectGoogle, clinicFormula }}>
       {children}
     </AuthContext.Provider>
   );

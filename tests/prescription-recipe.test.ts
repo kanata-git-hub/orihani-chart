@@ -2,6 +2,51 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { searchPrescriptionPatients, getLatestPrescriptionPatient, calculatePrescriptionRecipe, createPrescriptionRecipe, RecipeError } from '../prescriptionRecipe.ts';
 import type { SheetRows } from '../prescriptionRecipe.ts';
+import { readClinicFormula } from '../privateBookCorpus.ts';
+import { formulaGuidance } from '../clinicPrescriptionGuidance.ts';
+import { generateChartPrompt, generateFollowUpInitialPrompt } from '../src/services/prompts.ts';
+
+test('private composition is shown only for matching records and never doubles the added herb', async t => {
+  const names = ['가탕', '나산', '다탕', '라산', '마탕', '바탕', '사탕'];
+  const row = ['시험환', names.join(' + '), '가약', '원내 등록 함량을 확인합니다.', '시험환은 예시로 만든 처방입니다.'];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.match(String(url), /\/values\/Formulas!A2:E2$/);
+    assert.equal(init.cache, 'no-store');
+    const auth = new Headers(init.headers).get('Authorization');
+    if (auth === 'Bearer denied') return Response.json({}, {status: 403});
+    return Response.json({values: [auth === 'Bearer allowed' ? row : ['시험환', '가탕', '가약']]});
+  });
+  const formula = await readClinicFormula('allowed');
+  assert.deepEqual(formula, {name: row[0], formulas: names, herb: row[2], note: row[3], example: row[4]});
+  const history = [{id: '1', period: '1', prescription: '시험 환 + 별도탕', response: ''}];
+  const chart = generateChartPrompt({recentTreatment: '시험환'} as import('../src/types').PatientBriefing, formula);
+  const followUp = generateFollowUpInitialPrompt('', '', '', '', '', history, formula);
+  for (const prompt of [chart, followUp]) {
+    assert.ok(prompt.includes(row[1]));
+    assert.ok(prompt.includes(row[3]));
+    assert.ok(prompt.includes(row[4]));
+    assert.match(prompt, /내부 배합을 역산하지 마세요/);
+    assert.match(prompt, /“시험환은”으로 시작/);
+    assert.match(prompt, /실제 호소한 증상/);
+    assert.match(prompt, /환자 설명에 나열하지 마세요/);
+    assert.match(prompt, /단미 약재 가약/);
+    assert.match(prompt, /별도로 중복 추가하지 마세요/);
+  }
+  assert.equal(formulaGuidance(formula, '다른 처방'), '');
+  assert.match(chart, /환자 설득 멘트에도 제품명을 포함/);
+  assert.doesNotMatch(chart, /추천 치료법 명칭은 여기서 제외/);
+  assert.match(followUp, /처방 이유 아래에 ‘환자 설명’/);
+  assert.doesNotMatch(formulaGuidance(formula, row[0]), /환자 설득 멘트/);
+  const voice = generateChartPrompt({} as import('../src/types').PatientBriefing, formula, true);
+  assert.match(voice, /녹음에서 시험환이 실제로 언급된 경우에만/);
+  assert.ok(!voice.includes(row[1]));
+  assert.ok(formula!.example.startsWith('시험환은 '));
+  assert.ok(![...names, row[2], '최대량', '합방'].some(term => formula!.example.includes(term)));
+  assert.equal(await readClinicFormula('denied'), null);
+  assert.equal(await readClinicFormula('malformed'), null);
+  assert.equal(await readClinicFormula(null), null);
+  assert.equal(formulaGuidance(null, row[0]), '');
+});
 
 const header = ['성함', '번호', '나이', '성별', '상태', '현재/총기간', '결제일', '배송일', '1차 문자발송', '1차', '2차 문자발송', '2차', '증상', '처방', '처방2', '처방3', '가', '감', '처방 조합'];
 const row = (number: string, name: string, date: string, symptoms: string, formula = '테스트처방가', gender = '여'): unknown[] => [name, number, '40', gender, '', '', date, '', '', '', '', '', symptoms, formula];

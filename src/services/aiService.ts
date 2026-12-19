@@ -1,12 +1,14 @@
 import { authFetch } from '../authFetch';
 import { PatientBriefing, AnalysisResult, FollowUpEngine, FollowUpAnalysis } from "../types";
 import { generateChartPrompt } from "./prompts";
+import type { ClinicFormula } from '../../clinicPrescriptionGuidance';
 
 export const generateAIChart = async (
   briefing: PatientBriefing,
-  audioData?: { mimeType: string; data: string }
+  audioData?: { mimeType: string; data: string },
+  clinicFormula: ClinicFormula | null = null
 ): Promise<AnalysisResult> => {
-  const prompt = generateChartPrompt(briefing);
+  const prompt = generateChartPrompt(briefing, clinicFormula, Boolean(audioData));
 
     console.log("[Server Mode] 배포 환경: 백엔드 API를 통해 생성");
     const response = await authFetch('/api/generate-chart', {

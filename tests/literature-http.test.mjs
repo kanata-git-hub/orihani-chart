@@ -76,6 +76,7 @@ test('authenticated search returns independent, source-linked rankings with the 
     if (url.includes('sheets.googleapis.com')) {
       assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer synthetic-sheet-token');
       assert.equal(init.method || 'GET', 'GET');
+      if (url.endsWith('/values/Formulas!A2:E2')) return Response.json({}, {status: 403});
       if (url.includes('/synthetic-book-sheet/values/Books!A2:F')) {
         return Response.json({error: 'upstream-private'}, {status: 403});
       }

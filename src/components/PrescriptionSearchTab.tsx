@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {useAuth} from '../contexts/AuthContext';
+import {ClinicFormulaInfo} from './ClinicFormulaInfo';
 import {authFetch} from '../authFetch';
 import type {clinicalEvidence} from '../../prescriptionSearch';
 import type {PrescriptionRecommendation} from '../../prescriptionRecommendations';
@@ -56,6 +57,7 @@ function BaseRecommendation({candidate, clinic, position}: {candidate: Prescript
           {study.included.bad > 0 && <span className="font-medium text-red-800"> · 나쁨 {study.included.bad}건 포함</span>}
         </p>
         {candidate.headline !== candidate.reason && <p><strong>순위 판단</strong> · {candidate.reason}</p>}
+        <ClinicFormulaInfo prescription={[base, ...additions.flatMap(addition => addition.formulas)].join(' + ')} />
         {additions.map(addition => <div key={addition.formulas.join('+')} className="space-y-1 border-l-2 border-primary/25 pl-2.5">
           <p className="font-bold">합방 후보 · {addition.formulas.join(' + ')}</p>
           <p className="text-sm text-primary/85">{additionLabels[addition.kind]}</p>

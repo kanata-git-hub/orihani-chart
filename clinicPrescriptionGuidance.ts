@@ -1,3 +1,5 @@
+import { tsumuraMonographs } from './tsumuraMonographs.ts';
+
 export const CLINIC_PRESCRIPTION_GUIDANCE = `[진료 환경과 원장님의 처방 철학]
 - 이 앱은 양약 처방이나 원내 협진을 전제로 하지 않는 한의원의 처방 재평가실이야. 주요 과제는 원장님이 직접 선택·조제할 수 있는 다음 한약 처방, 합방, 가감 전략을 찾는 것임. 항히스타민제·스테로이드 등 양약 추가를 원내 추천 처방이나 새로운 치료 전략의 핵심으로 삼지 마.
 - 쯔무라 처방은 구성과 조제의 기본 자료야. 임상 판단을 일본의 원방·적응증만으로 제한하지 말고, 아래에 명시된 원장님의 해석 관점, 소화기 상태, 합방·가감 원칙과 이 환자의 실제 반응으로 응용해. 원장님의 관점에 따른 가설과 기록에서 확인된 사실은 구분해.
@@ -13,3 +15,31 @@ export const CLINIC_PRESCRIPTION_GUIDANCE = `[진료 환경과 원장님의 처�
 - 음양관(자율신경): 음허는 부교감저하(진액부족 타겟), 양허는 교감저하(열없고 한만 있으며 '부자' 필수)로 인식할 것.
 - **[처방 가감(加減)의 의미]**: '가: 약재A'는 추가, 비율 없이 '감: 약재B'라고만 썼다면 완전 제외를 뜻함. 단, '감: 처방A 1/2'처럼 비율이나 용량이 명시된 경우에는 그 수치에 따른 감량으로 해석하고 완전 제외와 구분해.
 - **[처방 팁]**: 만약 '갈근탕가천궁신이'를 추천하는데 환자의 콧물이 물처럼 줄줄 흐르는 수양성 비루 증상이 있다면, 수독(水毒) 제어를 위해 반드시 반하가 포함된 처방(예: 소반하가복령탕 등)을 합방하도록 제안할 것.`;
+
+export type ClinicFormula = { name: string; formulas: string[]; herb: string; note: string; example: string };
+
+export function mentionsFormula(text: string, formula: ClinicFormula) {
+  return text.normalize('NFKC').replace(/\s+/g, '').includes(formula.name);
+}
+
+export function formulaGuidance(formula: ClinicFormula | null, text: string,
+  context: 'internal' | 'chart' | 'voice' | 'followup' = 'internal'): string {
+  if (!formula) return '';
+  const mentioned = mentionsFormula(text, formula);
+  if (!mentioned && context !== 'voice') return '';
+  const { name, formulas, herb } = formula;
+  const references = tsumuraMonographs.filter(entry => formulas.includes(entry.name))
+    .map(entry => `${entry.name} · ${entry.indication}`).join('\n');
+  const clinical = mentioned ? `[원내 처방 구성] ${name}은 ${formulas.join(' + ')}에 단미 약재 ${herb}을 더한 합방입니다. ${formula.note}
+일반 합방 최대량 규칙으로 이 제품 내부 배합을 역산하지 마세요. 실제 용량은 등록된 원내 처방과 명시된 가감을 따르세요. 기록과 레시피에서 처방명은 ‘${name}’ 하나로 유지하고 구성 처방과 ${herb}을 별도로 중복 추가하지 마세요.
+아래 개별 제제의 용도를 환자의 증상과 연결해 처방 의도를 해석하세요. 개별 제제의 효과가 이 합방에서 모두 입증됐다고 설명하지 마세요. 과거 사용만으로 재추천하지 마세요.
+${references}` : `녹음에서 ${name}이 실제로 언급된 경우에만 다음 지침을 적용하세요. 이 제품의 내부 배합이나 용량은 추정하지 마세요.`;
+  if (context === 'internal') return clinical;
+  const placement = context === 'followup'
+    ? '이 처방을 실제 추천하거나 유지할 때만 해당 후보의 처방 이유 아래에 ‘환자 설명’ 한 줄을 추가하세요.'
+    : '이 처방을 환자에게 설명할 때 [환자 설득 멘트]에 제품명을 직접 쓰세요. 단순한 과거 복용 기록을 새 처방으로 소개하지 마세요.';
+  return `${clinical}
+${placement}
+환자에게 드리는 첫 문장은 반드시 “${name}은”으로 시작하세요. 구성 처방의 역할 중 이 환자가 실제 호소한 증상과 맞는 한두 가지만 골라, 무엇을 덜어드리려는지 쉬운 존댓말로 한두 문장 안에 설명하세요. 원방명, 개별 약재, 용량, 합방 방식은 환자 설명에 나열하지 마세요. 효과를 보장하거나 예문에만 있는 증상을 환자에게 덧붙이지 마세요.
+표현 예시(해당 증상이 모두 있을 때만) “${formula.example}”`;
+}

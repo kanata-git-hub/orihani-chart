@@ -52,7 +52,7 @@ function MainApp() {
     resetAllTabs
   } = usePatientData();
 
-  const { role, user, logout } = useAuth();
+  const { role, user, logout, clinicFormula } = useAuth();
   const navigate = useNavigate();
 
   const [appMode, updateAppMode] = useState<AppMode>(() => restoreAppMode(user?.uid || null));
@@ -76,7 +76,7 @@ function MainApp() {
     setIsLoading(true);
     setError(null);
     try {
-      const parsedResult = await generateAIChart(briefing, audioData);
+      const parsedResult = await generateAIChart(briefing, audioData, clinicFormula);
       updateResult(activeTab, parsedResult);
     } catch (err) {
       console.error(err);
